@@ -1,5 +1,3 @@
-import { url } from "inspector";
-
 export const navigationLinks = [
   "About",
   "Experience",
@@ -36,6 +34,15 @@ export const projects = [
     tags: ["React", "TypeScript", "Charts"],
     image: "/logo-Y360.png",
     url: "https://y360.vn/hoc/login",
+  },
+  {
+    title: "Cổng thông tin khám bệnh, chữa bệnh",
+    type: "Healthcare Portal",
+    description:
+      "An official national healthcare portal operated by the Ministry of Health for looking up licensed medical facilities, clinical data, and digital health updates across Vietnam.",
+    tags: ["Angular", "RxJS", "PrimeNg"],
+    image: "/logo-kcb-1.png",
+    url: "https://thongtinkcb.gov.vn/",
   },
 ];
 

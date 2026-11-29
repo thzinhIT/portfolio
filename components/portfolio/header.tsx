@@ -77,12 +77,11 @@ export function Header() {
         <ButtonLink
           size="sm"
           className="bg-[#171a2c] text-white hover:bg-slate-700 dark:bg-slate-100 dark:text-slate-900"
-          href="/cv-nguyen-thanh-vinh.pdf"
+          href="/cv-nguyen-thanh-vinh-1.pdf"
           target="_blank"
           rel="noopener noreferrer"
         >
-          <Icon name="eye" />{" "}
-          <span className="hidden sm:inline">View CV</span>
+          <Icon name="eye" /> <span className="hidden sm:inline">View CV</span>
         </ButtonLink>
         <Button
           variant="ghost"
@@ -99,4 +98,3 @@ export function Header() {
     </header>
   );
 }
-

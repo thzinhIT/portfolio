@@ -1,0 +1,101 @@
+.v3-root {
+  font-family: var(--font-space), system-ui, -apple-system, sans-serif;
+}
+
+.v3-mono {
+  font-family: var(--font-dm-mono), ui-monospace, SFMono-Regular, monospace;
+}
+
+/* Signature CSS 3D Cube Text Flip (rotateX ±90deg) */
+.v3-flip {
+  display: inline-flex;
+  line-height: 1.08;
+  perspective: 520px;
+}
+
+.v3-flip-inner {
+  position: relative;
+  display: inline-block;
+  transform-style: preserve-3d;
+  transition: transform 0.44s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.v3-flip-trigger:hover .v3-flip-inner,
+.v3-flip-trigger:focus-visible .v3-flip-inner,
+.v3-flip:hover .v3-flip-inner {
+  transform: rotateX(90deg) translateY(-0.12em);
+}
+
+.v3-flip-front {
+  display: block;
+  backface-visibility: hidden;
+}
+
+.v3-flip-back {
+  position: absolute;
+  left: 0;
+  top: 100%;
+  width: 100%;
+  transform-origin: 50% 0;
+  transform: rotateX(-90deg);
+  backface-visibility: hidden;
+}
+
+/* Subtle editorial grid & radial ambient glow */
+.v3-bg-grid {
+  background-image:
+    linear-gradient(to right, rgba(255, 255, 255, 0.03) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.03) 1px, transparent 1px);
+  background-size: 64px 64px;
+}
+
+@keyframes v3-marquee {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+.v3-marquee-track {
+  display: flex;
+  width: max-content;
+  animation: v3-marquee 28s linear infinite;
+}
+
+.v3-marquee-track:hover {
+  animation-play-state: paused;
+}
+
+@keyframes v3-scroll-drop {
+  0% {
+    transform: translateY(-100%);
+  }
+  100% {
+    transform: translateY(220%);
+  }
+}
+
+.v3-scroll-line-bar {
+  animation: v3-scroll-drop 1.8s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+@keyframes v3-card-float {
+  0%,
+  100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-7px);
+  }
+}
+
+.v3-float-slow {
+  animation: v3-card-float 4.5s ease-in-out infinite;
+}
+
+/* Solid light silhouette from transparent portrait PNG */
+.v3-silhouette {
+  filter: brightness(0) invert(0.94);
+}

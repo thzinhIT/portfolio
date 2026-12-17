@@ -1,24 +1,30 @@
 import type { Metadata } from "next";
-import { DM_Mono, Space_Grotesk } from "next/font/google";
+import { JetBrains_Mono } from "next/font/google";
+import localFont from "next/font/local";
 import "./v3.css";
 
-const spaceGrotesk = Space_Grotesk({
-  subsets: ["latin"],
-  variable: "--font-space",
+const satoshi = localFont({
+  src: [
+    { path: "./fonts/Satoshi-400.woff2", weight: "400", style: "normal" },
+    { path: "./fonts/Satoshi-500.woff2", weight: "500", style: "normal" },
+    { path: "./fonts/Satoshi-700.woff2", weight: "700", style: "normal" },
+    { path: "./fonts/Satoshi-900.woff2", weight: "900", style: "normal" },
+  ],
+  variable: "--font-satoshi",
   display: "swap",
 });
 
-const dmMono = DM_Mono({
+const jetbrainsMono = JetBrains_Mono({
   subsets: ["latin"],
-  weight: ["400", "500"],
-  variable: "--font-dm-mono",
+  weight: ["400", "500", "700"],
+  variable: "--font-jetbrains",
   display: "swap",
 });
 
 export const metadata: Metadata = {
-  title: "Thanh Vinh · Frontend Developer & UI Engineer",
+  title: "Thanh Vinh · Creative Frontend & AI Web Engineer",
   description:
-    "Dark editorial portfolio of Nguyen Thanh Vinh — Frontend Developer crafting fast, scalable web applications with React, Next.js, Angular, and TypeScript.",
+    "Interactive portfolio of Nguyen Thanh Vinh — Frontend & UI Engineer crafting WebGL experiences, healthcare platforms, and AI-enhanced products.",
 };
 
 export default function Version3Layout({
@@ -28,7 +34,7 @@ export default function Version3Layout({
 }>) {
   return (
     <div
-      className={`${spaceGrotesk.variable} ${dmMono.variable} v3-root min-h-screen bg-[#0b0a0e] text-[#f5f4f8] antialiased selection:bg-[#d4ff47] selection:text-[#0b0a0e]`}
+      className={`${satoshi.variable} ${jetbrainsMono.variable} v3-root min-h-screen bg-[#040306] text-[#EDECF1] antialiased selection:bg-[#B4A1FB] selection:text-[#040306]`}
     >
       {children}
     </div>

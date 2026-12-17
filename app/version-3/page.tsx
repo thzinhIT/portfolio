@@ -1,59 +1,431 @@
 "use client";
 
 import Image from "next/image";
-import { useEffect, useMemo, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import gsap from "gsap";
+import { ScrollTrigger } from "gsap/ScrollTrigger";
+import { soundEngine } from "@/app/version-2/components/audio-engine";
 import {
   ABOUT_DATA,
   CASE_STUDIES,
   CONTACT_DATA,
   EXPERIENCE_DATA,
-  HERO_DATA,
-  SKILL_CLUSTERS,
 } from "@/app/version-2/data/v2-portfolio";
 import { FlipText } from "./components/flip-text";
 import { OrbitCards } from "./components/orbit-cards";
+import {
+  FigmaCard,
+  FigmaHoverOverlay,
+} from "@/components/ui/figma-hover-frame";
+import { V3HeroSilhouette } from "./components/v3-hero-silhouette";
+import { V3HeroWebGL } from "./components/v3-hero-webgl";
+import { V3Hud } from "./components/v3-hud";
+import { V3Intro } from "./components/v3-intro";
+import { V3Manifesto } from "./components/v3-manifesto";
+import { useV3ScrollDirector } from "./components/v3-scroll-director";
+import { V3Services } from "./components/v3-services";
+import {
+  BlurText,
+  CurvedLoop,
+  DecryptedText,
+  SplitTextReveal,
+  TrueFocus,
+  useMagnetBindings,
+} from "./components/v3-text-fx";
 import { V3WorkModal } from "./components/v3-work-modal";
+import { V3WorkShowcase } from "./components/v3-work-showcase";
+import { V3_CHAPTERS, type V3Chapter } from "./data/v3-data";
 
-const MARQUEE_SKILLS = [
-  "REACT",
-  "NEXT.JS",
-  "TYPESCRIPT",
-  "ANGULAR",
-  "TAILWIND CSS",
-  "RXJS",
-  "TANSTACK QUERY",
-  "ZUSTAND",
-  "SOCKET.IO",
-  "I18N",
-  "GEMINI VISION",
-  "CORE WEB VITALS",
-];
+gsap.registerPlugin(ScrollTrigger);
 
 export default function Version3Page() {
-  const [elapsedSec, setElapsedSec] = useState(0);
+  const [activeChapter, setActiveChapter] = useState<V3Chapter>(V3_CHAPTERS[0]);
+  const [scrollProgress, setScrollProgress] = useState(0);
+  const [soundOn, setSoundOn] = useState(false);
+  const [introOpen, setIntroOpen] = useState(false);
   const [copied, setCopied] = useState(false);
   const [activeSlug, setActiveSlug] = useState<string | null>(null);
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [hudLight, setHudLight] = useState(false);
+
+  const heroSectionRef = useRef<HTMLElement | null>(null);
+  const heroTopRef = useRef<HTMLDivElement | null>(null);
+  const heroTitleRef = useRef<HTMLDivElement | null>(null);
+  const heroStatementRef = useRef<HTMLParagraphElement | null>(null);
+  const heroBottomRef = useRef<HTMLDivElement | null>(null);
+  const heroStageRef = useRef<HTMLDivElement | null>(null);
+  const heroSilRef = useRef<HTMLDivElement | null>(null);
+  const heroSilDarkRef = useRef<HTMLDivElement | null>(null);
+  const orbitWrapRef = useRef<HTMLDivElement | null>(null);
+  const stage2FloorRef = useRef<HTMLDivElement | null>(null);
+  const stage2Line1Ref = useRef<HTMLDivElement | null>(null);
+  const stage2Line2Ref = useRef<HTMLDivElement | null>(null);
+  const stage3BgRef = useRef<HTMLDivElement | null>(null);
+  const stage3TaglineRef = useRef<HTMLDivElement | null>(null);
+  const stage3TitleRef = useRef<HTMLDivElement | null>(null);
+  const workCurtainRef = useRef<HTMLDivElement | null>(null);
+  const workStackRef = useRef<HTMLDivElement | null>(null);
 
   const activeStudy = useMemo(
     () => CASE_STUDIES.find((c) => c.slug === activeSlug) ?? null,
     [activeSlug]
   );
 
+  // Show intro once per browser session unless user replays from HUD
   useEffect(() => {
-    const t = setInterval(() => {
-      setElapsedSec((s) => s + 1);
-    }, 1000);
-    return () => clearInterval(t);
+    const raf = requestAnimationFrame(() => {
+      try {
+        if (!sessionStorage.getItem("v3_intro_seen")) {
+          setIntroOpen(true);
+        }
+      } catch {
+        // ignore storage errors
+      }
+    });
+    return () => cancelAnimationFrame(raf);
   }, []);
 
-  const formatTimecode = (sec: number) => {
-    const m = String(Math.floor(sec / 60)).padStart(2, "0");
-    const s = String(sec % 60).padStart(2, "0");
-    return `00:00:${m}:${s}`;
+  const handleFinishIntro = useCallback(() => {
+    setIntroOpen(false);
+    try {
+      sessionStorage.setItem("v3_intro_seen", "1");
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  const handleChapterChange = useCallback((ch: V3Chapter) => {
+    setActiveChapter(ch);
+  }, []);
+
+  const handleProgress = useCallback((p: number) => {
+    setScrollProgress(p);
+  }, []);
+
+  const { scrollToTarget } = useV3ScrollDirector({
+    onChapterChange: handleChapterChange,
+    onProgress: handleProgress,
+  });
+
+  useMagnetBindings(introOpen);
+
+  // Pinned 3-stage Hero -> Identity -> Discipline scroll transition (inspired by diegogomes.nl)
+  useEffect(() => {
+    const section = heroSectionRef.current;
+    if (!section) return;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+
+    const mm = gsap.matchMedia();
+    let lastStage: 0 | 1 | 2 | 3 = 0;
+
+    mm.add(
+      {
+        isDesktop: "(min-width: 768px)",
+        isMobile: "(max-width: 767px)",
+      },
+      (context) => {
+        const { isDesktop } = context.conditions as {
+          isDesktop: boolean;
+          isMobile: boolean;
+        };
+
+        // Overlap #work curtain by 100vh so it pushes UP directly over the pinned Stage 3
+        if (workCurtainRef.current) {
+          gsap.set(workCurtainRef.current, { marginTop: "-100vh" });
+        }
+
+        // Initial hidden states for Stage 2 & Stage 3 elements
+        if (stage2FloorRef.current) {
+          gsap.set(stage2FloorRef.current, { autoAlpha: 0, yPercent: 18 });
+        }
+        if (stage2Line1Ref.current) {
+          gsap.set(stage2Line1Ref.current, { autoAlpha: 0, xPercent: -10 });
+        }
+        if (stage2Line2Ref.current) {
+          gsap.set(stage2Line2Ref.current, { autoAlpha: 0, xPercent: 10 });
+        }
+        if (stage3BgRef.current) {
+          gsap.set(stage3BgRef.current, { autoAlpha: 0 });
+        }
+        if (stage3TaglineRef.current) {
+          gsap.set(stage3TaglineRef.current, { autoAlpha: 0, yPercent: 18 });
+        }
+        if (stage3TitleRef.current) {
+          gsap.set(stage3TitleRef.current, {
+            autoAlpha: 0,
+            yPercent: 16,
+            scale: 0.94,
+          });
+        }
+        if (heroSilDarkRef.current) {
+          gsap.set(heroSilDarkRef.current, { opacity: 0 });
+        }
+
+        const tl = gsap.timeline({
+          scrollTrigger: {
+            trigger: section,
+            start: "top top",
+            end: "+=340%",
+            pin: true,
+            scrub: 0.65,
+            anticipatePin: 1,
+            onUpdate: (self) => {
+              const p = self.progress;
+              const nextStage: 0 | 1 | 2 | 3 =
+                p >= 0.95 ? 3 : p >= 0.48 ? 2 : p >= 0.22 ? 1 : 0;
+              if (nextStage !== lastStage) {
+                lastStage = nextStage;
+                handleChapterChange(V3_CHAPTERS[nextStage]);
+                setHudLight(nextStage === 2);
+              }
+            },
+            onLeave: () => {
+              setHudLight(false);
+            },
+            onEnterBack: () => {
+              if (lastStage === 2) setHudLight(true);
+            },
+          },
+        });
+
+        /* =========================================================
+           PHASE 1 -> 2 (timeline 0.0 -> 1.0): HERO -> IDENTITY
+           ========================================================= */
+        if (heroTopRef.current) {
+          tl.to(
+            heroTopRef.current,
+            { yPercent: -60, autoAlpha: 0, ease: "power2.inOut", duration: 0.36 },
+            0
+          );
+        }
+        if (heroTitleRef.current) {
+          tl.to(
+            heroTitleRef.current,
+            {
+              yPercent: -35,
+              scale: 0.94,
+              autoAlpha: 0,
+              ease: "power2.inOut",
+              duration: 0.4,
+            },
+            0
+          );
+        }
+        if (heroStatementRef.current) {
+          tl.to(
+            heroStatementRef.current,
+            { yPercent: 55, autoAlpha: 0, ease: "power2.inOut", duration: 0.36 },
+            0
+          );
+        }
+        if (heroBottomRef.current) {
+          tl.to(
+            heroBottomRef.current,
+            { yPercent: 55, autoAlpha: 0, ease: "power2.inOut", duration: 0.36 },
+            0
+          );
+        }
+
+        if (heroStageRef.current) {
+          gsap.set(heroStageRef.current, { transformOrigin: "50% 100%" });
+          tl.to(
+            heroStageRef.current,
+            {
+              xPercent: isDesktop ? 31 : 22,
+              yPercent: 0,
+              scale: isDesktop ? 0.68 : 0.62,
+              ease: "power2.inOut",
+              duration: 0.72,
+            },
+            0.08
+          );
+        }
+
+        if (stage2FloorRef.current) {
+          tl.to(
+            stage2FloorRef.current,
+            { autoAlpha: 1, yPercent: 0, ease: "power2.out", duration: 0.6 },
+            0.22
+          );
+        }
+        if (stage2Line1Ref.current) {
+          tl.to(
+            stage2Line1Ref.current,
+            { autoAlpha: 1, xPercent: 0, ease: "power3.out", duration: 0.54 },
+            0.34
+          );
+        }
+        if (stage2Line2Ref.current) {
+          tl.to(
+            stage2Line2Ref.current,
+            { autoAlpha: 1, xPercent: 0, ease: "power3.out", duration: 0.54 },
+            0.42
+          );
+        }
+
+        // Brief breathing hold on Stage 2 (1.0 -> 1.18)
+
+        /* =========================================================
+           PHASE 2 -> 3 (timeline 1.18 -> 2.15): IDENTITY -> DISCIPLINE
+           ========================================================= */
+        if (stage2Line1Ref.current) {
+          tl.to(
+            stage2Line1Ref.current,
+            { xPercent: -14, autoAlpha: 0, ease: "power2.in", duration: 0.42 },
+            1.18
+          );
+        }
+        if (stage2Line2Ref.current) {
+          tl.to(
+            stage2Line2Ref.current,
+            { xPercent: 14, autoAlpha: 0, ease: "power2.in", duration: 0.42 },
+            1.18
+          );
+        }
+        if (stage2FloorRef.current) {
+          tl.to(
+            stage2FloorRef.current,
+            { autoAlpha: 0, yPercent: 16, ease: "power2.in", duration: 0.42 },
+            1.2
+          );
+        }
+        if (orbitWrapRef.current) {
+          // Animate only autoAlpha (no transform) so orbitWrapRef never creates a stacking context in Stages 1-2
+          tl.to(
+            orbitWrapRef.current,
+            { autoAlpha: 0, ease: "power2.inOut", duration: 0.45 },
+            1.18
+          );
+        }
+
+        // Polarity flip: Light canvas background + pure jet-black silhouette
+        if (stage3BgRef.current) {
+          tl.to(
+            stage3BgRef.current,
+            { autoAlpha: 1, ease: "power2.inOut", duration: 0.52 },
+            1.32
+          );
+        }
+        if (heroSilDarkRef.current) {
+          tl.to(
+            heroSilDarkRef.current,
+            { opacity: 1, ease: "power2.inOut", duration: 0.48 },
+            1.34
+          );
+        }
+
+        // Zoom silhouette huge into dead center (bottom-anchored)
+        if (heroStageRef.current) {
+          tl.to(
+            heroStageRef.current,
+            {
+              xPercent: 0,
+              yPercent: 0,
+              scale: isDesktop ? 1.24 : 1.08,
+              ease: "power3.inOut",
+              duration: 0.78,
+            },
+            1.24
+          );
+        }
+
+        // Reveal Stage 3 editorial top-left tagline + giant inverted AI ENGINEER headline
+        if (stage3TaglineRef.current) {
+          tl.to(
+            stage3TaglineRef.current,
+            { autoAlpha: 1, yPercent: 0, ease: "power2.out", duration: 0.48 },
+            1.56
+          );
+        }
+        if (stage3TitleRef.current) {
+          tl.to(
+            stage3TitleRef.current,
+            {
+              autoAlpha: 1,
+              yPercent: 0,
+              scale: 1,
+              ease: "power3.out",
+              duration: 0.56,
+            },
+            1.52
+          );
+        }
+
+        // Subtle recessed depth on Stage 3 while #work dark curtain pushes up over it (2.15 -> 3.07)
+        if (stage3TitleRef.current) {
+          tl.to(
+            stage3TitleRef.current,
+            { yPercent: -12, scale: 0.95, ease: "none", duration: 0.92 },
+            2.15
+          );
+        }
+        if (heroStageRef.current) {
+          tl.to(
+            heroStageRef.current,
+            { yPercent: -6, ease: "none", duration: 0.92 },
+            2.15
+          );
+        }
+      }
+    );
+
+    const raf = requestAnimationFrame(() => ScrollTrigger.refresh());
+
+    return () => {
+      cancelAnimationFrame(raf);
+      setHudLight(false);
+      mm.revert();
+    };
+  }, [handleChapterChange]);
+
+  // Desktop-only stacking card depth effect inside Selected Work (each project slides over the previous)
+  useEffect(() => {
+    const stackEl = workStackRef.current;
+    if (!stackEl) return;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+
+    const mm = gsap.matchMedia();
+    mm.add("(min-width: 1024px)", () => {
+      const sheets = gsap.utils.toArray<HTMLElement>(
+        stackEl.querySelectorAll("[data-work-sheet]")
+      );
+      const cards = gsap.utils.toArray<HTMLElement>(
+        stackEl.querySelectorAll("[data-work-card]")
+      );
+
+      sheets.forEach((_, idx) => {
+        const nextSheet = sheets[idx + 1];
+        const currentCard = cards[idx];
+        if (!nextSheet || !currentCard) return;
+
+        gsap.to(currentCard, {
+          scale: 0.94,
+          opacity: 0.42,
+          ease: "none",
+          scrollTrigger: {
+            trigger: nextSheet,
+            start: "top bottom",
+            end: "top top",
+            scrub: true,
+          },
+        });
+      });
+    });
+
+    const raf = requestAnimationFrame(() => ScrollTrigger.refresh());
+    return () => {
+      cancelAnimationFrame(raf);
+      mm.revert();
+    };
+  }, []);
+
+  const handleToggleSound = () => {
+    const next = !soundOn;
+    soundEngine.setEnabled(next);
+    setSoundOn(next);
   };
 
   const handleCopyEmail = async () => {
+    soundEngine.playClick();
     try {
       await navigator.clipboard.writeText(CONTACT_DATA.email);
       setCopied(true);
@@ -64,474 +436,524 @@ export default function Version3Page() {
   };
 
   return (
-    <div className="relative min-h-screen overflow-x-hidden bg-[#0b0a0e] text-[#f5f4f8]">
-      {/* Subtle dark purple-black radial & grid */}
+    <div
+      id="hero"
+      className="relative min-h-screen overflow-x-clip bg-[#040306] text-[#EDECF1]"
+    >
+      {/* Notebook graph-paper grid */}
       <div
-        className="v3-bg-grid pointer-events-none fixed inset-0 z-0 opacity-75"
+        className="v3-bg-grid pointer-events-none fixed inset-0 z-0"
         aria-hidden="true"
       />
-      <div
-        className="pointer-events-none fixed inset-0 z-0 bg-[radial-gradient(circle_at_20%_20%,rgba(91,33,182,0.14),transparent_50%)]"
-        aria-hidden="true"
+
+      {introOpen && <V3Intro onFinish={handleFinishIntro} />}
+
+      <FigmaHoverOverlay />
+
+      <V3Hud
+        activeChapter={activeChapter}
+        scrollProgress={scrollProgress}
+        soundOn={soundOn}
+        lightTheme={hudLight}
+        onToggleSound={handleToggleSound}
+        onReplayIntro={() => setIntroOpen(true)}
+        onNavigate={(selector) => scrollToTarget(selector)}
+        onHoverSound={() => soundEngine.playClick()}
       />
-
-      {/* Minimal Technical Top Bar (DG. style -> TV.) */}
-      <header className="fixed inset-x-0 top-0 z-40 px-5 pt-5 sm:px-9 sm:pt-6">
-        <div className="mx-auto flex max-w-[1440px] items-center justify-between">
-          <a
-            href="#hero"
-            className="v3-flip-trigger text-lg font-extrabold tracking-tight text-white"
-          >
-            <FlipText text="TV." backClassName="text-[#d4ff47]" />
-          </a>
-
-          <nav
-            aria-label="Primary navigation"
-            className="v3-mono hidden items-center gap-7 text-[11px] tracking-[0.16em] text-zinc-300 md:flex"
-          >
-            {[
-              { label: "WORK", href: "#work" },
-              { label: "SERVICES", href: "#skills" },
-              { label: "ABOUT", href: "#about" },
-              { label: "CONTACT", href: "#contact" },
-            ].map((item) => (
-              <a
-                key={item.label}
-                href={item.href}
-                className="v3-flip-trigger hover:text-white"
-              >
-                <FlipText text={item.label} />
-              </a>
-            ))}
-            <a
-              href="/cv-nguyen-thanh-vinh.pdf"
-              target="_blank"
-              rel="noreferrer"
-              className="v3-flip-trigger text-white"
-            >
-              <FlipText text="▸ RÉSUMÉ" />
-            </a>
-          </nav>
-
-          <button
-            type="button"
-            onClick={() => setMobileMenuOpen((v) => !v)}
-            className="v3-mono border border-white/20 px-3 py-1 text-[11px] tracking-widest text-white md:hidden"
-          >
-            {mobileMenuOpen ? "CLOSE" : "MENU"}
-          </button>
-        </div>
-
-        {mobileMenuOpen && (
-          <div className="mt-3 border border-white/15 bg-[#0b0a0e]/95 p-5 backdrop-blur-xl md:hidden">
-            <div className="flex flex-col gap-3">
-              {[
-                { label: "01 · WORK", href: "#work" },
-                { label: "02 · SERVICES", href: "#skills" },
-                { label: "03 · ABOUT", href: "#about" },
-                { label: "04 · CONTACT", href: "#contact" },
-              ].map((item) => (
-                <a
-                  key={item.label}
-                  href={item.href}
-                  onClick={() => setMobileMenuOpen(false)}
-                  className="v3-mono border-b border-white/10 py-2 text-xs tracking-widest text-zinc-200"
-                >
-                  {item.label}
-                </a>
-              ))}
-            </div>
-          </div>
-        )}
-      </header>
 
       <main className="relative z-10">
         {/* =====================================================
-            01 · HERO (Exact diegogomes.nl silhouette + mix-blend-difference)
+            01 · IDENTITY HERO (Three.js WebGL + Silhouette + OrbitCards + TrueFocus)
            ===================================================== */}
         <section
-          id="hero"
-          className="relative mx-auto flex h-screen min-h-[640px] max-w-[1440px] flex-col justify-between overflow-hidden px-5 pt-20 pb-6 sm:px-9 sm:pt-24 sm:pb-8"
+          ref={heroSectionRef}
+          id="identity"
+          className="relative isolate z-10 h-screen min-h-[650px] w-full overflow-hidden"
         >
-          {/* Inner 1px technical HUD frame */}
+          {/* Interactive Three.js WebGL Stage (full-bleed viewport width) */}
+          <V3HeroWebGL />
+
+          {/* Notebook graph-paper grid overlay above WebGL background */}
           <div
-            className="pointer-events-none absolute inset-3 border border-white/10 sm:inset-5"
+            className="v3-bg-grid pointer-events-none absolute inset-0 z-[1]"
             aria-hidden="true"
           />
 
-          {/* Top-left discipline breadcrumbs */}
-          <div className="v3-mono relative z-20 flex flex-wrap items-center gap-x-5 gap-y-2 text-[11px] uppercase tracking-[0.16em] text-zinc-400">
-            <span>/ FRONTEND ARCH</span>
-            <span className="border border-white/30 px-2.5 py-0.5 text-white">
-              / REAL-TIME APPS
-            </span>
-            <span>/ UI SYSTEMS</span>
-          </div>
-
-          {/* Solid White Silhouette Backdrop */}
+          {/* Stage 2: 3D Perspective Floor Grid receding toward horizon */}
           <div
-            className="pointer-events-none absolute inset-x-0 bottom-0 z-10 flex h-[86%] items-end justify-center overflow-hidden"
+            ref={stage2FloorRef}
+            className="v3-perspective-floor-wrap pointer-events-none invisible absolute inset-x-0 bottom-0 z-[2] h-[44%] overflow-hidden opacity-0 will-change-transform"
             aria-hidden="true"
           >
-            <div className="relative h-full w-full max-w-[680px]">
-              <Image
-                src="/Firefly_RemoveBackground.png"
-                alt=""
-                fill
-                sizes="680px"
-                className="v3-silhouette object-contain object-bottom opacity-95"
-                priority
+            <div className="v3-perspective-floor" />
+          </div>
+
+          {/* Stage 3: Light Canvas Polarity Inversion Backdrop */}
+          <div
+            ref={stage3BgRef}
+            className="pointer-events-none invisible absolute inset-0 z-[5] bg-[#EDECF1] opacity-0"
+            aria-hidden="true"
+          >
+            <div className="v3-bg-grid-light absolute inset-0" />
+          </div>
+
+          <div className="relative mx-auto flex h-full w-full max-w-[1440px] flex-col justify-between px-5 pt-20 pb-14 sm:px-9 sm:pt-24 sm:pb-16">
+            {/* Stage 1: Top-left TrueFocus discipline switcher */}
+            <div ref={heroTopRef} className="relative z-30 will-change-transform">
+              <TrueFocus
+                phrases={[
+                  "Frontend Architecture",
+                  "Real-Time Apps",
+                  "UI & AI Systems",
+                ]}
               />
             </div>
-          </div>
 
-          {/* Orbiting 3D Tech Cards revolving around the head (z-5 behind / z-25 in front) */}
-          <OrbitCards />
+            {/* Shared Silhouette + OrbitCards Stage (migrates across Stages 1 -> 2 -> 3) */}
+            <div
+              ref={heroStageRef}
+              className="pointer-events-none absolute inset-0 z-10 will-change-transform"
+            >
+              {/* Solid Light Silhouette (inverts to pure black in Stage 3) */}
+              <V3HeroSilhouette
+                containerRef={heroSilRef}
+                darkLayerRef={heroSilDarkRef}
+              />
 
-          {/* Center Giant Typography with mix-blend-mode: difference */}
-          <div className="relative z-20 my-auto flex flex-col items-center justify-center mix-blend-difference">
-            <div className="relative w-full max-w-[1120px] px-2">
-              <div className="mb-1 text-left text-sm font-bold tracking-wider text-white sm:ml-2 sm:text-xl">
-                I&apos;M
-              </div>
-
-              {/* Corner-bracketed giant name */}
-              <div className="relative border border-transparent px-3 py-1 sm:px-5">
-                <span className="pointer-events-none absolute top-0 left-0 size-2.5 border-t border-l border-white/60" />
-                <span className="pointer-events-none absolute top-0 right-0 size-2.5 border-t border-r border-white/60" />
-                <span className="pointer-events-none absolute bottom-0 left-0 size-2.5 border-b border-l border-white/60" />
-                <span className="pointer-events-none absolute right-0 bottom-0 size-2.5 border-r border-b border-white/60" />
-
-                <h1 className="text-center text-[clamp(3rem,10.2vw,8.8rem)] leading-[0.9] font-extrabold tracking-[-0.04em] text-white uppercase">
-                  THANH VINH
-                </h1>
-              </div>
-
-              <div className="v3-mono mt-2.5 text-[10px] tracking-[0.2em] text-white/80 sm:ml-2">
-                [ 01 / THANH VINH ]
+              {/* 3D Orbiting Tech Cards revolving around the head */}
+              <div ref={orbitWrapRef} className="absolute inset-0">
+                <OrbitCards />
               </div>
             </div>
-          </div>
 
-          {/* Bottom Hero Statement + Sharp Rectangular CTAs + Timeline Bar */}
-          <div className="relative z-20 space-y-5">
+            {/* Stage 1: Center Giant Typography with mix-blend-difference */}
+            <div
+              ref={heroTitleRef}
+              className="pointer-events-none relative z-20 my-auto flex flex-col items-center justify-center mix-blend-difference will-change-transform"
+            >
+              <div className="relative w-full max-w-[1120px] px-2">
+                <div className="mb-1 text-left text-sm font-bold tracking-wider text-[#E6E3EE]/65 sm:ml-2 sm:text-xl">
+                  I&apos;M
+                </div>
+
+                {/* Corner-bracketed giant name */}
+                <div className="relative px-3 py-1 sm:px-5">
+                  <span className="pointer-events-none absolute top-0 left-0 size-2.5 border-t border-l border-[#E6E3EE]/38" />
+                  <span className="pointer-events-none absolute top-0 right-0 size-2.5 border-t border-r border-[#E6E3EE]/38" />
+                  <span className="pointer-events-none absolute bottom-0 left-0 size-2.5 border-b border-l border-[#E6E3EE]/38" />
+                  <span className="pointer-events-none absolute right-0 bottom-0 size-2.5 border-r border-b border-[#E6E3EE]/38" />
+
+                  <h1 className="text-center text-[clamp(3rem,10.2vw,8.8rem)] leading-[0.88] font-black tracking-[-0.04em] text-[#E6E3EE]/72 uppercase [text-shadow:0_0_28px_rgba(237,236,241,0.22)]">
+                    THANH VINH
+                  </h1>
+                </div>
+
+                <div className="v3-mono mt-2.5 text-[10px] tracking-[0.2em] text-[#E6E3EE]/60 sm:ml-2">
+                  <DecryptedText text="[ 01 / CREATIVE FRONTEND & AI ENGINEER ]" />
+                </div>
+              </div>
+            </div>
+
+            {/* Stage 2: Giant 2-Line Editorial Identity Headline (inverts over white silhouette) */}
+            <div
+              className="pointer-events-none absolute inset-0 z-20 flex flex-col justify-center px-5 mix-blend-difference sm:px-9"
+              aria-hidden="true"
+            >
+              <div className="w-full -translate-y-4 sm:-translate-y-6">
+                <div
+                  ref={stage2Line1Ref}
+                  className="invisible text-left text-[clamp(3.6rem,13.6vw,13.2rem)] leading-[0.86] font-black tracking-[-0.045em] text-white uppercase opacity-0 will-change-transform"
+                >
+                  NEXT GEN
+                </div>
+                <div
+                  ref={stage2Line2Ref}
+                  className="invisible mt-1 pl-[8vw] text-left text-[clamp(3.6rem,13.6vw,13.2rem)] leading-[0.86] font-black tracking-[-0.045em] text-white uppercase opacity-0 will-change-transform sm:pl-[11vw]"
+                >
+                  FRONTEND
+                </div>
+              </div>
+            </div>
+
+            {/* Stage 3: Top-Left Editorial Discipline Statement */}
+            <div
+              ref={stage3TaglineRef}
+              className="pointer-events-none invisible absolute top-[20%] left-5 z-20 opacity-0 will-change-transform sm:left-10"
+              aria-hidden="true"
+            >
+              <p className="text-xl leading-[1.18] font-medium tracking-[-0.025em] text-[#040306]/42 sm:text-3xl">
+                Built with craft.
+                <br />
+                Scaled with AI.
+              </p>
+            </div>
+
+            {/* Stage 3: Giant Single-Line Discipline Headline (auto-inverts black/white over silhouette) */}
+            <div
+              className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center px-4 mix-blend-difference sm:px-8"
+              aria-hidden="true"
+            >
+              <div
+                ref={stage3TitleRef}
+                className="invisible w-full text-center text-[clamp(3.2rem,13.4vw,12.8rem)] leading-[0.88] font-black tracking-[-0.045em] whitespace-nowrap text-white uppercase opacity-0 will-change-transform"
+              >
+                AI ENGINEER
+              </div>
+            </div>
+
+            {/* Stage 1: Bottom Hero Statement (blends directly with silhouette) + Magnet Rectangular CTAs */}
             <div className="flex flex-col justify-between gap-5 md:flex-row md:items-end">
-              <p className="max-w-[30ch] text-base leading-[1.22] font-medium tracking-[-0.02em] text-white mix-blend-difference sm:text-2xl">
-                I build fast, scalable web apps with clean code, at modern speed.
+              <p
+                ref={heroStatementRef}
+                className="relative z-20 max-w-[30ch] text-base leading-[1.22] font-medium tracking-[-0.02em] text-[#E6E3EE]/72 mix-blend-difference will-change-transform [text-shadow:0_0_24px_rgba(237,236,241,0.2)] sm:text-2xl"
+              >
+                I build fast, scalable web apps with clean craft, at modern speed.
               </p>
 
-              <div className="flex flex-wrap items-center gap-3">
-                <a
-                  href="#work"
-                  className="v3-flip-trigger v3-mono bg-white px-5 py-3 text-[11px] font-medium tracking-[0.14em] text-[#0b0a0e] uppercase transition hover:bg-[#d4ff47]"
-                >
-                  <FlipText
-                    text="SEE THE WORK ↓"
-                    backClassName="text-[#0b0a0e]"
-                  />
-                </a>
-                <a
-                  href="#contact"
-                  className="v3-flip-trigger v3-mono border border-white/30 bg-[#0b0a0e]/75 px-5 py-3 text-[11px] tracking-[0.14em] text-white uppercase backdrop-blur-sm transition hover:border-white"
-                >
-                  <FlipText text="▶ GET IN TOUCH" />
-                </a>
+              <div
+                ref={heroBottomRef}
+                className="relative z-30 flex flex-wrap items-center gap-3 will-change-transform"
+              >
+                  <button
+                    type="button"
+                    onClick={() => {
+                      soundEngine.playClick();
+                      scrollToTarget("#work");
+                    }}
+                    data-cursor="Explore"
+                    data-magnetic="0.2"
+                    className="v3-flip-trigger v3-mono bg-[#EDECF1] px-5 py-3 text-[11px] font-bold tracking-[0.14em] text-[#040306] uppercase transition hover:bg-[#B4A1FB]"
+                  >
+                    <FlipText
+                      text="SEE THE WORK ↓"
+                      backClassName="text-[#040306]"
+                    />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      soundEngine.playClick();
+                      scrollToTarget("#contact");
+                    }}
+                    data-cursor="Connect"
+                    data-magnetic="0.2"
+                    className="v3-flip-trigger v3-mono border border-[#EDECF1]/30 bg-[#040306]/75 px-5 py-3 text-[11px] tracking-[0.14em] text-[#EDECF1] uppercase backdrop-blur-sm transition hover:border-[#B4A1FB]"
+                  >
+                    <FlipText
+                      text="▶ GET IN TOUCH"
+                      backClassName="text-[#B4A1FB]"
+                    />
+                  </button>
+                </div>
               </div>
-            </div>
-
-            {/* Bottom HUD Timecode & Coordinates Line */}
-            <div className="v3-mono flex items-center justify-between border-t border-white/15 pt-3 text-[10px] tracking-[0.18em] text-zinc-400">
-              <div className="flex items-center gap-5">
-                <span className="text-white">{formatTimecode(elapsedSec)}</span>
-                <span>01 / 05 — IDENTITY</span>
-              </div>
-              <div className="flex items-center gap-4">
-                <span>SGN 10.82N 106.62E</span>
-                <span className="text-white/60">+</span>
-              </div>
-            </div>
           </div>
         </section>
 
-        <div className="mx-auto max-w-7xl px-5 sm:px-8">
-
         {/* =====================================================
-            02 · SELECTED WORK
+            04 · SELECTED WORK (Curtain Push-Up Sheet over Stage 3 + Editorial Header)
            ===================================================== */}
-        <section id="work" className="border-t border-white/10 py-20 sm:py-24">
-          <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
-            <div>
-              <div className="v3-mono text-xs uppercase tracking-widest text-[#d4ff47]">
-                02 · Selected Work
-              </div>
-              <h2 className="mt-2 text-3xl font-bold tracking-tight sm:text-5xl">
-                Shipped Products
-              </h2>
-            </div>
-            <p className="max-w-sm text-sm text-zinc-400">
-              Production healthcare portals, clinical dashboards, EdTech apps,
-              and AI-enhanced e-commerce systems.
-            </p>
-          </div>
+        <div
+          ref={workCurtainRef}
+          className="relative isolate z-20 border-t border-[#EDECF1]/12 bg-[#040306] shadow-[0_-40px_110px_rgba(4,3,6,0.92)]"
+        >
+          {/* Architectural grid over opaque dark curtain */}
+          <div
+            className="v3-bg-grid pointer-events-none absolute inset-0 z-0"
+            aria-hidden="true"
+          />
 
-          <div className="mt-12 grid gap-5 md:grid-cols-2">
-            {CASE_STUDIES.map((project, idx) => (
-              <article
-                key={project.slug}
-                className={`v3-flip-trigger group flex flex-col justify-between rounded-3xl border border-white/10 bg-white/[0.02] p-6 transition-colors duration-300 hover:border-[#d4ff47]/50 hover:bg-white/[0.04] sm:p-8 ${
-                  idx === 0 ? "md:col-span-2" : ""
-                }`}
-              >
-                <div>
-                  <div className="flex items-center justify-between gap-3">
-                    <span className="v3-mono text-xs text-[#d4ff47]">
-                      {String(project.index).padStart(2, "0")} ·{" "}
-                      {project.category}
-                    </span>
-                    <span className="v3-mono text-xs text-zinc-500">
-                      {project.role}
-                    </span>
-                  </div>
+          <div className="relative z-10">
+            <section id="work" className="pt-20 pb-8 sm:pt-24 sm:pb-12">
+              <div className="mx-auto max-w-[1440px] px-6 sm:px-11">
+                <div className="v3-mono flex items-center gap-3 text-[11px] tracking-[0.2em] text-[#A4A2A9] uppercase">
+                  <span className="border border-[#EDECF1]/20 px-2 py-0.5 text-[#EDECF1]/80">
+                    04
+                  </span>
+                  <span>Selected Work</span>
+                </div>
 
-                  <h3 className="mt-4 text-2xl font-bold tracking-tight sm:text-3xl">
-                    <FlipText text={project.title} />
-                  </h3>
+                <div className="mt-5 flex flex-col justify-between gap-8 lg:flex-row lg:items-end">
+                  <h2 className="text-[clamp(3.2rem,9.6vw,8.6rem)] leading-[0.88] font-black tracking-[-0.045em] text-[#EDECF1] uppercase">
+                    SELECTED
+                    <br />
+                    WORK
+                    <span
+                      className="ml-2 inline-block size-[0.17em] bg-[#B4A1FB] align-baseline"
+                      aria-hidden="true"
+                    />
+                  </h2>
 
-                  <p className="mt-3 max-w-2xl text-sm leading-relaxed text-zinc-400">
-                    {project.summary}
+                  <p className="max-w-[34ch] text-sm leading-relaxed text-[#A4A2A9] sm:pb-2 sm:text-base">
+                    Selected projects across web, healthcare, and AI. Open any of
+                    them for the full story.
                   </p>
                 </div>
 
-                <div className="mt-8 flex flex-wrap items-center justify-between gap-4 border-t border-white/10 pt-5">
-                  <div className="flex flex-wrap gap-2">
-                    {project.stack.map((tech) => (
-                      <span
-                        key={tech}
-                        className="v3-mono rounded-full border border-white/10 bg-white/[0.03] px-3 py-1 text-[11px] text-zinc-300"
+                {/* Full-width horizontal Project Jump Index (matching diegogomes.nl) */}
+                <ol
+                  aria-label="Jump to a project"
+                  className="v3-mono mt-12 flex flex-wrap items-center justify-between gap-x-6 gap-y-3 border-y border-[#EDECF1]/12 py-5 text-[11px] tracking-[0.16em] uppercase"
+                >
+                  {CASE_STUDIES.map((p) => (
+                    <li key={p.slug}>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          soundEngine.playClick();
+                          scrollToTarget(`#work-${p.slug}`);
+                        }}
+                        data-cursor="Jump"
+                        className="v3-flip-trigger text-[#A4A2A9] transition hover:text-[#EDECF1]"
                       >
-                        {tech}
-                      </span>
-                    ))}
-                  </div>
-
-                  <div className="flex items-center gap-3">
-                    <button
-                      type="button"
-                      onClick={() => setActiveSlug(project.slug)}
-                      className="v3-flip-trigger v3-mono rounded-full border border-white/20 px-4 py-1.5 text-xs text-white transition hover:border-[#d4ff47]"
-                    >
-                      <FlipText text="Case Study ↗" />
-                    </button>
-                    {project.liveUrl && (
-                      <a
-                        href={project.liveUrl}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="v3-mono text-xs text-zinc-400 hover:text-[#d4ff47]"
-                      >
-                        Live ↗
-                      </a>
-                    )}
-                  </div>
-                </div>
-              </article>
-            ))}
-          </div>
-        </section>
-
-        {/* =====================================================
-            03 · ABOUT & EXPERIENCE
-           ===================================================== */}
-        <section id="about" className="border-t border-white/10 py-20 sm:py-24">
-          <div className="grid gap-12 lg:grid-cols-[0.95fr_1.05fr]">
-            <div>
-              <div className="v3-mono text-xs uppercase tracking-widest text-[#d4ff47]">
-                03 · About & Experience
+                        <FlipText
+                          text={`${String(p.index).padStart(2, "0")} ${p.title.split(" ")[0]}`}
+                          backClassName="text-[#B4A1FB]"
+                        />
+                      </button>
+                    </li>
+                  ))}
+                </ol>
               </div>
-              <h2 className="mt-2 text-3xl font-bold tracking-tight sm:text-4xl">
-                {ABOUT_DATA.headlinePrimary}{" "}
-                <span className="text-zinc-400">
-                  {ABOUT_DATA.headlineSecondary}
-                </span>
-              </h2>
-              <p className="mt-5 text-sm leading-relaxed text-zinc-300 sm:text-base">
-                {ABOUT_DATA.bio}
-              </p>
 
-              <div className="mt-8 grid grid-cols-2 gap-4 sm:grid-cols-4">
-                {ABOUT_DATA.kpis.map((kpi) => (
-                  <div
-                    key={kpi.label}
-                    className="rounded-2xl border border-white/10 bg-white/[0.02] p-4"
-                  >
-                    <div className="text-2xl font-bold text-[#d4ff47]">
-                      {kpi.value}
+              {/* Sticky Stacking Full-Screen Project Sheets (Desktop >= 1024px) */}
+              <div ref={workStackRef} className="relative mt-6">
+                {CASE_STUDIES.map((project, idx) => (
+                  <Fragment key={project.slug}>
+                    {/* Non-sticky flow anchor so Project Jump Index always scrolls accurately */}
+                    <span
+                      id={`work-${project.slug}`}
+                      className="block h-0"
+                      aria-hidden="true"
+                    />
+                    <div
+                      data-work-sheet=""
+                      style={{ zIndex: 10 + idx }}
+                      className={`relative w-full bg-[#040306] lg:sticky lg:top-0 ${
+                        idx > 0
+                          ? "border-t border-[#EDECF1]/12 lg:shadow-[0_-32px_90px_rgba(4,3,6,0.92)]"
+                          : ""
+                      }`}
+                    >
+                      <div
+                        className="v3-bg-grid pointer-events-none absolute inset-0 z-0"
+                        aria-hidden="true"
+                      />
+                      <div className="relative z-10 mx-auto max-w-[1440px] px-6 sm:px-11">
+                        <V3WorkShowcase
+                          project={project}
+                          total={CASE_STUDIES.length}
+                          onOpenCase={(slug) => setActiveSlug(slug)}
+                          onSoundClick={() => soundEngine.playClick()}
+                        />
+                      </div>
                     </div>
-                    <div className="v3-mono mt-1 text-[10px] text-zinc-400">
-                      {kpi.label}
-                    </div>
-                  </div>
+                  </Fragment>
                 ))}
               </div>
-            </div>
-
-            <div className="space-y-4">
-              {EXPERIENCE_DATA.map((item) => (
-                <article
-                  key={item.company}
-                  className="rounded-2xl border border-white/10 bg-white/[0.02] p-6 transition hover:border-white/25"
-                >
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="v3-mono text-[11px] uppercase tracking-wider text-[#d4ff47]">
-                      {item.label}
-                    </span>
-                    <span className="v3-mono text-xs text-zinc-400">
-                      {item.period}
-                    </span>
-                  </div>
-                  <div className="mt-2 flex items-center justify-between gap-3">
-                    <h3 className="text-lg font-semibold">{item.company}</h3>
-                    {item.linkUrl && (
-                      <a
-                        href={item.linkUrl}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="v3-flip-trigger v3-mono text-xs text-zinc-300"
-                      >
-                        <FlipText text={item.linkLabel ?? "Visit ↗"} />
-                      </a>
-                    )}
-                  </div>
-                  <div className="text-xs text-zinc-400">
-                    {item.role} · {item.location}
-                  </div>
-                  <p className="mt-3 text-sm leading-relaxed text-zinc-300">
-                    {item.summary}
-                  </p>
-                </article>
-              ))}
-            </div>
+            </section>
           </div>
-        </section>
+        </div>
 
         {/* =====================================================
-            04 · SKILLS & STACK
+            05 · MANIFESTO (Pinned Scroll Chapter)
            ===================================================== */}
-        <section
-          id="skills"
-          className="border-t border-white/10 py-20 sm:py-24"
-        >
-          <div className="v3-mono text-xs uppercase tracking-widest text-[#d4ff47]">
-            04 · Technical Stack
-          </div>
-          <h2 className="mt-2 text-3xl font-bold tracking-tight sm:text-4xl">
-            Tools & Capabilities
-          </h2>
+        <V3Manifesto />
 
-          <div className="mt-10 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
-            {SKILL_CLUSTERS.map((cluster) => (
-              <div
-                key={cluster.id}
-                className="rounded-2xl border border-white/10 bg-white/[0.02] p-5"
-              >
-                <div className="v3-mono text-[10px] uppercase tracking-wider text-[#d4ff47]">
-                  {cluster.label}
+        {/* =====================================================
+            04 · SERVICES & 05 · ABOUT & 06 · CONTACT
+           ===================================================== */}
+        <div className="mx-auto max-w-7xl px-5 sm:px-8">
+          <V3Services onHoverSound={() => soundEngine.playClick()} />
+
+          {/* ===================================================
+              05 · ABOUT & EXPERIENCE
+             =================================================== */}
+          <section
+            id="about"
+            className="border-t border-[#EDECF1]/10 py-20 sm:py-28"
+          >
+            <div className="grid gap-12 lg:grid-cols-[0.95fr_1.05fr]">
+              <div>
+                <div className="v3-mono text-xs uppercase tracking-[0.2em] text-[#B4A1FB]">
+                  05 · About &amp; Experience
                 </div>
-                <h3 className="mt-2 text-base font-semibold">
-                  {cluster.title}
-                </h3>
-                <p className="mt-2 text-xs leading-relaxed text-zinc-400">
-                  {cluster.description}
-                </p>
-                <div className="mt-4 flex flex-wrap gap-1.5">
-                  {cluster.technologies.map((tech) => (
-                    <span
-                      key={tech}
-                      className="v3-mono rounded-full border border-white/10 bg-white/[0.03] px-2.5 py-1 text-[10px] text-zinc-200"
-                    >
-                      {tech}
-                    </span>
+                <SplitTextReveal
+                  text={`${ABOUT_DATA.headlinePrimary} ${ABOUT_DATA.headlineSecondary}`}
+                  mode="lines"
+                  className="mt-2 text-3xl font-black tracking-tight sm:text-4xl"
+                />
+
+                <BlurText
+                  text={ABOUT_DATA.bio}
+                  className="mt-5 text-sm leading-relaxed text-[#EDECF1]/85 sm:text-base"
+                />
+
+                {/* Portrait + Location frame */}
+                <FigmaCard className="group relative mt-8 flex items-center gap-5 p-4">
+                  <div className="relative size-20 shrink-0 overflow-hidden border border-[#B4A1FB]/30 bg-[#140C23]">
+                    <Image
+                      src="/avatar.png"
+                      alt="Nguyen Thanh Vinh portrait"
+                      fill
+                      sizes="80px"
+                      className="object-cover transition duration-500 group-hover:scale-105"
+                    />
+                  </div>
+                  <div>
+                    <div className="v3-mono text-[10px] tracking-[0.18em] text-[#B4A1FB]">
+                      BASED IN HO CHI MINH CITY, VN
+                    </div>
+                    <div className="mt-1 text-base font-bold text-[#EDECF1]">
+                      Nguyen Thanh Vinh
+                    </div>
+                    <div className="v3-mono mt-1 text-[11px] text-[#A4A2A9]">
+                      Frontend Developer · YouMed &amp; UTH
+                    </div>
+                  </div>
+                </FigmaCard>
+
+                <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
+                  {ABOUT_DATA.kpis.map((kpi) => (
+                    <FigmaCard key={kpi.label} className="p-4">
+                      <div className="text-2xl font-black text-[#B4A1FB]">
+                        {kpi.value}
+                      </div>
+                      <div className="v3-mono mt-1 text-[10px] text-[#A4A2A9]">
+                        {kpi.label}
+                      </div>
+                    </FigmaCard>
                   ))}
                 </div>
               </div>
-            ))}
-          </div>
 
-          {/* Smooth CSS Marquee */}
-          <div className="mt-12 overflow-hidden rounded-full border border-white/10 bg-white/[0.02] py-3.5">
-            <div className="v3-marquee-track v3-mono gap-8 text-xs tracking-widest text-zinc-400">
-              {[...MARQUEE_SKILLS, ...MARQUEE_SKILLS].map((skill, i) => (
-                <span key={`${skill}-${i}`} className="flex items-center gap-8">
-                  <span className="hover:text-[#d4ff47]">{skill}</span>
-                  <span className="text-[#d4ff47]/60">✦</span>
-                </span>
-              ))}
+              <div className="space-y-4">
+                {EXPERIENCE_DATA.map((item) => (
+                  <FigmaCard
+                    as="article"
+                    key={item.company}
+                    className="p-6"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="v3-mono text-[11px] uppercase tracking-wider text-[#B4A1FB]">
+                        {item.label}
+                      </span>
+                      <span className="v3-mono text-xs text-[#A4A2A9]">
+                        {item.period}
+                      </span>
+                    </div>
+                    <div className="mt-2 flex items-center justify-between gap-3">
+                      <h3 className="text-lg font-bold">{item.company}</h3>
+                      {item.linkUrl && (
+                        <a
+                          href={item.linkUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                          data-cursor="Visit"
+                          className="v3-flip-trigger v3-mono text-xs text-[#EDECF1]/80"
+                        >
+                          <FlipText
+                            text={item.linkLabel ?? "Visit ↗"}
+                            backClassName="text-[#B4A1FB]"
+                          />
+                        </a>
+                      )}
+                    </div>
+                    <div className="text-xs text-[#A4A2A9]">
+                      {item.role} · {item.location}
+                    </div>
+                    <p className="mt-3 text-sm leading-relaxed text-[#EDECF1]/80">
+                      {item.summary}
+                    </p>
+                  </FigmaCard>
+                ))}
+              </div>
             </div>
-          </div>
-        </section>
+          </section>
 
-        {/* =====================================================
-            05 · CONTACT & FOOTER
-           ===================================================== */}
-        <footer
-          id="contact"
-          className="border-t border-white/10 pt-20 pb-10 sm:pt-24"
-        >
-          <div className="rounded-3xl border border-white/10 bg-white/[0.02] p-8 text-center sm:p-14">
-            <div className="v3-mono text-xs uppercase tracking-widest text-[#d4ff47]">
-              05 · Let’s Connect
-            </div>
-            <h2 className="mt-3 text-3xl font-bold tracking-tight sm:text-5xl">
-              {CONTACT_DATA.headline}
-            </h2>
-            <p className="mx-auto mt-3 max-w-lg text-sm text-zinc-400 sm:text-base">
-              {CONTACT_DATA.subtitle}
-            </p>
+          {/* ===================================================
+              06 · CONTACT & CURVED LOOP FOOTER
+             =================================================== */}
+          <footer
+            id="contact"
+            className="border-t border-[#EDECF1]/10 pt-16 pb-20 sm:pt-24 sm:pb-24"
+          >
+            <CurvedLoop />
 
-            <div className="mt-8">
-              <a
-                href={`mailto:${CONTACT_DATA.email}`}
-                className="v3-flip-trigger inline-block border-b border-[#d4ff47]/60 pb-1 text-lg font-semibold tracking-tight sm:text-3xl"
-              >
-                <FlipText text={CONTACT_DATA.email} />
-              </a>
-            </div>
+            <FigmaCard
+              variant="elevated"
+              className="mt-8 p-8 text-center sm:p-14"
+            >
+              <div className="v3-mono text-xs uppercase tracking-[0.2em] text-[#B4A1FB]">
+                06 · Let’s Connect
+              </div>
+              <SplitTextReveal
+                text={CONTACT_DATA.headline}
+                className="mt-3 text-3xl font-black tracking-tight sm:text-5xl"
+              />
+              <p className="mx-auto mt-3 max-w-lg text-sm text-[#A4A2A9] sm:text-base">
+                {CONTACT_DATA.subtitle}
+              </p>
 
-            <div className="mt-7 flex flex-wrap items-center justify-center gap-3">
+              <div className="mt-8">
+                <a
+                  href={`mailto:${CONTACT_DATA.email}`}
+                  data-cursor="Email"
+                  className="v3-flip-trigger inline-block border-b border-[#B4A1FB]/60 pb-1 text-lg font-bold tracking-tight sm:text-3xl"
+                >
+                  <FlipText
+                    text={CONTACT_DATA.email}
+                    backClassName="text-[#B4A1FB]"
+                  />
+                </a>
+              </div>
+
+              <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
+                <button
+                  type="button"
+                  onClick={handleCopyEmail}
+                  data-cursor="Copy"
+                  data-magnetic="0.22"
+                  className="v3-flip-trigger v3-mono bg-[#B4A1FB] px-5 py-3 text-xs font-bold text-[#040306]"
+                >
+                  <FlipText
+                    text={copied ? "Copied ✓" : "Copy Email"}
+                    backClassName="text-[#040306]"
+                  />
+                </button>
+                {CONTACT_DATA.links.map((link) => (
+                  <a
+                    key={link.label}
+                    href={link.href}
+                    target="_blank"
+                    rel="noreferrer"
+                    data-cursor="Open"
+                    data-magnetic="0.18"
+                    className="v3-flip-trigger v3-mono border border-[#EDECF1]/20 px-4 py-3 text-xs text-[#EDECF1] transition hover:border-[#B4A1FB]"
+                  >
+                    <FlipText
+                      text={link.label}
+                      backClassName="text-[#B4A1FB]"
+                    />
+                  </a>
+                ))}
+              </div>
+            </FigmaCard>
+
+            <div className="v3-mono mt-8 flex flex-col items-center justify-between gap-3 text-xs text-[#A4A2A9] sm:flex-row">
+              <span>{CONTACT_DATA.footerText}</span>
               <button
                 type="button"
-                onClick={handleCopyEmail}
-                className="v3-flip-trigger v3-mono rounded-full bg-[#d4ff47] px-5 py-2.5 text-xs font-bold text-[#0b0a0e]"
+                onClick={() => {
+                  soundEngine.playClick();
+                  scrollToTarget(0);
+                }}
+                data-cursor="Top"
+                className="v3-flip-trigger uppercase tracking-widest text-[#EDECF1]"
               >
-                <FlipText
-                  text={copied ? "Copied ✓" : "Copy Email"}
-                  backClassName="text-[#0b0a0e]"
-                />
+                <FlipText text="Back to Top ↑" backClassName="text-[#B4A1FB]" />
               </button>
-              {CONTACT_DATA.links.map((link) => (
-                <a
-                  key={link.label}
-                  href={link.href}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="v3-flip-trigger v3-mono rounded-full border border-white/20 px-4 py-2.5 text-xs text-white hover:border-[#d4ff47]"
-                >
-                  <FlipText text={link.label} />
-                </a>
-              ))}
             </div>
-          </div>
-
-          <div className="v3-mono mt-8 flex flex-col items-center justify-between gap-3 text-xs text-zinc-500 sm:flex-row">
-            <span>{CONTACT_DATA.footerText}</span>
-            <a
-              href="#hero"
-              className="v3-flip-trigger uppercase tracking-widest text-zinc-300"
-            >
-              <FlipText text="Back to Top ↑" />
-            </a>
-          </div>
-        </footer>
+          </footer>
         </div>
       </main>
 

@@ -95,7 +95,7 @@ export function V3Hud({
         <div className="flex w-full items-center justify-between gap-4">
           <button
             type="button"
-            onClick={() => handleNavClick("#identity")}
+            onClick={() => handleNavClick("#hero")}
             data-cursor="Top"
             data-magnetic="0.2"
             className={`v3-flip-trigger text-lg font-black tracking-tight transition-colors duration-300 ${

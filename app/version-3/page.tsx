@@ -5,18 +5,13 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "rea
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { soundEngine } from "@/app/version-2/components/audio-engine";
-import {
-  ABOUT_DATA,
-  CASE_STUDIES,
-  CONTACT_DATA,
-  EXPERIENCE_DATA,
-} from "@/app/version-2/data/v2-portfolio";
+import { CASE_STUDIES } from "@/app/version-2/data/v2-portfolio";
 import { FlipText } from "./components/flip-text";
 import { OrbitCards } from "./components/orbit-cards";
-import {
-  FigmaCard,
-  FigmaHoverOverlay,
-} from "@/components/ui/figma-hover-frame";
+import { FigmaHoverOverlay } from "@/components/ui/figma-hover-frame";
+import { V3About } from "./components/v3-about";
+import { V3AmbientStage } from "./components/v3-ambient-stage";
+import { V3ContactSignature } from "./components/v3-contact-signature";
 import { V3HeroSilhouette } from "./components/v3-hero-silhouette";
 import { V3HeroWebGL } from "./components/v3-hero-webgl";
 import { V3Hud } from "./components/v3-hud";
@@ -25,10 +20,7 @@ import { V3Manifesto } from "./components/v3-manifesto";
 import { useV3ScrollDirector } from "./components/v3-scroll-director";
 import { V3Services } from "./components/v3-services";
 import {
-  BlurText,
-  CurvedLoop,
   DecryptedText,
-  SplitTextReveal,
   TrueFocus,
   useMagnetBindings,
 } from "./components/v3-text-fx";
@@ -38,14 +30,35 @@ import { V3_CHAPTERS, type V3Chapter } from "./data/v3-data";
 
 gsap.registerPlugin(ScrollTrigger);
 
+const STAGE3_DISCIPLINE_TAGS = [
+  "Frontend architecture",
+  "Healthcare SaaS",
+  "Real-time Socket.io",
+  "AI workflows",
+  "Motion & WebGL",
+];
+
+const clamp01 = (v: number) => (v < 0 ? 0 : v > 1 ? 1 : v);
+
+// Piecewise scroll mapper with 2 breathing Hold Stops (peak Stage 2 & peak Stage 3)
+// #work dark curtain overlaps the last 25% (raw 0.75 -> 1.00)
+const mapHeroProgress = (raw: number) => {
+  if (raw < 0.2) return (raw / 0.2) * 0.25;
+  if (raw < 0.3) return 0.25;
+  if (raw < 0.64) return 0.25 + ((raw - 0.3) / 0.34) * 0.5;
+  if (raw < 0.75) return 0.75;
+  return 0.75 + ((raw - 0.75) / 0.25) * 0.25;
+};
+
 export default function Version3Page() {
   const [activeChapter, setActiveChapter] = useState<V3Chapter>(V3_CHAPTERS[0]);
   const [scrollProgress, setScrollProgress] = useState(0);
   const [soundOn, setSoundOn] = useState(false);
   const [introOpen, setIntroOpen] = useState(false);
-  const [copied, setCopied] = useState(false);
   const [activeSlug, setActiveSlug] = useState<string | null>(null);
-  const [hudLight, setHudLight] = useState(false);
+  const [heroHudLight, setHeroHudLight] = useState(false);
+  const [manifestoHudLight, setManifestoHudLight] = useState(false);
+  const hudLight = heroHudLight || manifestoHudLight;
 
   const heroSectionRef = useRef<HTMLElement | null>(null);
   const heroTopRef = useRef<HTMLDivElement | null>(null);
@@ -54,13 +67,15 @@ export default function Version3Page() {
   const heroBottomRef = useRef<HTMLDivElement | null>(null);
   const heroStageRef = useRef<HTMLDivElement | null>(null);
   const heroSilRef = useRef<HTMLDivElement | null>(null);
-  const heroSilDarkRef = useRef<HTMLDivElement | null>(null);
   const orbitWrapRef = useRef<HTMLDivElement | null>(null);
   const stage2FloorRef = useRef<HTMLDivElement | null>(null);
   const stage2Line1Ref = useRef<HTMLDivElement | null>(null);
   const stage2Line2Ref = useRef<HTMLDivElement | null>(null);
-  const stage3BgRef = useRef<HTMLDivElement | null>(null);
-  const stage3TaglineRef = useRef<HTMLDivElement | null>(null);
+  const stage3IrisRef = useRef<HTMLDivElement | null>(null);
+  const stage3RingSvgRef = useRef<SVGSVGElement | null>(null);
+  const stage3RingCircleRef = useRef<SVGCircleElement | null>(null);
+  const stage3SilStageRef = useRef<HTMLDivElement | null>(null);
+  const stage3DiscRef = useRef<HTMLDivElement | null>(null);
   const stage3TitleRef = useRef<HTMLDivElement | null>(null);
   const workCurtainRef = useRef<HTMLDivElement | null>(null);
   const workStackRef = useRef<HTMLDivElement | null>(null);
@@ -101,7 +116,7 @@ export default function Version3Page() {
     setScrollProgress(p);
   }, []);
 
-  const { scrollToTarget } = useV3ScrollDirector({
+  const { scrollToTarget, jumpToTarget } = useV3ScrollDirector({
     onChapterChange: handleChapterChange,
     onProgress: handleProgress,
   });
@@ -116,6 +131,9 @@ export default function Version3Page() {
 
     const mm = gsap.matchMedia();
     let lastStage: 0 | 1 | 2 | 3 = 0;
+    let lastHudLight = false;
+    let lastTickedCount = 0;
+    let lastOrbitVisible = true;
 
     mm.add(
       {
@@ -128,9 +146,28 @@ export default function Version3Page() {
           isMobile: boolean;
         };
 
-        // Overlap #work curtain by 100vh so it pushes UP directly over the pinned Stage 3
-        if (workCurtainRef.current) {
-          gsap.set(workCurtainRef.current, { marginTop: "-100vh" });
+        // Overlap #work curtain by exact hero height so it pushes UP directly over pinned Stage 3
+        // with zero gap even on viewports shorter than min-h-[650px]
+        const syncWorkOverlap = () => {
+          if (workCurtainRef.current) {
+            gsap.set(workCurtainRef.current, {
+              marginTop: -section.offsetHeight,
+            });
+          }
+        };
+        syncWorkOverlap();
+        ScrollTrigger.addEventListener("refreshInit", syncWorkOverlap);
+
+        const silTargets = [heroStageRef.current, stage3SilStageRef.current].filter(
+          Boolean
+        ) as HTMLDivElement[];
+        if (silTargets.length) {
+          gsap.set(silTargets, {
+            transformOrigin: "50% 100%",
+            xPercent: 0,
+            yPercent: 0,
+            scale: 1,
+          });
         }
 
         // Initial hidden states for Stage 2 & Stage 3 elements
@@ -138,62 +175,40 @@ export default function Version3Page() {
           gsap.set(stage2FloorRef.current, { autoAlpha: 0, yPercent: 18 });
         }
         if (stage2Line1Ref.current) {
-          gsap.set(stage2Line1Ref.current, { autoAlpha: 0, xPercent: -10 });
+          gsap.set(stage2Line1Ref.current, { autoAlpha: 0, yPercent: 110 });
         }
         if (stage2Line2Ref.current) {
-          gsap.set(stage2Line2Ref.current, { autoAlpha: 0, xPercent: 10 });
-        }
-        if (stage3BgRef.current) {
-          gsap.set(stage3BgRef.current, { autoAlpha: 0 });
-        }
-        if (stage3TaglineRef.current) {
-          gsap.set(stage3TaglineRef.current, { autoAlpha: 0, yPercent: 18 });
+          gsap.set(stage2Line2Ref.current, { autoAlpha: 0, yPercent: 110 });
         }
         if (stage3TitleRef.current) {
           gsap.set(stage3TitleRef.current, {
             autoAlpha: 0,
-            yPercent: 16,
-            scale: 0.94,
+            yPercent: 110,
+            scale: 0.96,
           });
         }
-        if (heroSilDarkRef.current) {
-          gsap.set(heroSilDarkRef.current, { opacity: 0 });
+        if (stage3IrisRef.current) {
+          stage3IrisRef.current.style.visibility = "hidden";
+          stage3IrisRef.current.style.clipPath = "circle(0px at 50% 50%)";
+        }
+        if (stage3RingSvgRef.current) {
+          stage3RingSvgRef.current.style.opacity = "0";
+        }
+        if (stage3DiscRef.current) {
+          stage3DiscRef.current.style.setProperty("--dp", "0");
+          gsap.set(stage3DiscRef.current, { yPercent: 0 });
         }
 
-        const tl = gsap.timeline({
-          scrollTrigger: {
-            trigger: section,
-            start: "top top",
-            end: "+=340%",
-            pin: true,
-            scrub: 0.65,
-            anticipatePin: 1,
-            onUpdate: (self) => {
-              const p = self.progress;
-              const nextStage: 0 | 1 | 2 | 3 =
-                p >= 0.95 ? 3 : p >= 0.48 ? 2 : p >= 0.22 ? 1 : 0;
-              if (nextStage !== lastStage) {
-                lastStage = nextStage;
-                handleChapterChange(V3_CHAPTERS[nextStage]);
-                setHudLight(nextStage === 2);
-              }
-            },
-            onLeave: () => {
-              setHudLight(false);
-            },
-            onEnterBack: () => {
-              if (lastStage === 2) setHudLight(true);
-            },
-          },
-        });
+        // Normalized logical timeline t in [0, 1], driven via hold-mapped scroll progress
+        const tl = gsap.timeline({ paused: true });
 
         /* =========================================================
-           PHASE 1 -> 2 (timeline 0.0 -> 1.0): HERO -> IDENTITY
+           PHASE 1 -> 2 (t: 0.00 -> 0.25): HERO -> IDENTITY
            ========================================================= */
         if (heroTopRef.current) {
           tl.to(
             heroTopRef.current,
-            { yPercent: -60, autoAlpha: 0, ease: "power2.inOut", duration: 0.36 },
+            { yPercent: -60, autoAlpha: 0, ease: "power2.inOut", duration: 0.09 },
             0
           );
         }
@@ -205,7 +220,7 @@ export default function Version3Page() {
               scale: 0.94,
               autoAlpha: 0,
               ease: "power2.inOut",
-              duration: 0.4,
+              duration: 0.1,
             },
             0
           );
@@ -213,129 +228,104 @@ export default function Version3Page() {
         if (heroStatementRef.current) {
           tl.to(
             heroStatementRef.current,
-            { yPercent: 55, autoAlpha: 0, ease: "power2.inOut", duration: 0.36 },
+            { yPercent: 55, autoAlpha: 0, ease: "power2.inOut", duration: 0.09 },
             0
           );
         }
         if (heroBottomRef.current) {
           tl.to(
             heroBottomRef.current,
-            { yPercent: 55, autoAlpha: 0, ease: "power2.inOut", duration: 0.36 },
+            { yPercent: 55, autoAlpha: 0, ease: "power2.inOut", duration: 0.09 },
             0
           );
         }
 
-        if (heroStageRef.current) {
-          gsap.set(heroStageRef.current, { transformOrigin: "50% 100%" });
+        if (silTargets.length) {
           tl.to(
-            heroStageRef.current,
+            silTargets,
             {
               xPercent: isDesktop ? 31 : 22,
               yPercent: 0,
               scale: isDesktop ? 0.68 : 0.62,
               ease: "power2.inOut",
-              duration: 0.72,
+              duration: 0.19,
             },
-            0.08
+            0.02
           );
         }
 
         if (stage2FloorRef.current) {
           tl.to(
             stage2FloorRef.current,
-            { autoAlpha: 1, yPercent: 0, ease: "power2.out", duration: 0.6 },
-            0.22
+            { autoAlpha: 1, yPercent: 0, ease: "power2.out", duration: 0.16 },
+            0.05
           );
         }
         if (stage2Line1Ref.current) {
           tl.to(
             stage2Line1Ref.current,
-            { autoAlpha: 1, xPercent: 0, ease: "power3.out", duration: 0.54 },
-            0.34
+            { autoAlpha: 1, yPercent: 0, ease: "power3.out", duration: 0.13 },
+            0.09
           );
         }
         if (stage2Line2Ref.current) {
           tl.to(
             stage2Line2Ref.current,
-            { autoAlpha: 1, xPercent: 0, ease: "power3.out", duration: 0.54 },
-            0.42
+            { autoAlpha: 1, yPercent: 0, ease: "power3.out", duration: 0.12 },
+            0.12
           );
         }
-
-        // Brief breathing hold on Stage 2 (1.0 -> 1.18)
 
         /* =========================================================
-           PHASE 2 -> 3 (timeline 1.18 -> 2.15): IDENTITY -> DISCIPLINE
+           PHASE 2 -> 3 (t: 0.25 -> 0.75): CLEAN EXIT -> IRIS WIPE -> DISCIPLINE
            ========================================================= */
+        // 1. Clean masked rise-out of Stage 2 text & OrbitCards BEFORE Iris Wipe opens
         if (stage2Line1Ref.current) {
           tl.to(
             stage2Line1Ref.current,
-            { xPercent: -14, autoAlpha: 0, ease: "power2.in", duration: 0.42 },
-            1.18
+            { yPercent: -115, autoAlpha: 0, ease: "power2.in", duration: 0.08 },
+            0.25
           );
         }
         if (stage2Line2Ref.current) {
           tl.to(
             stage2Line2Ref.current,
-            { xPercent: 14, autoAlpha: 0, ease: "power2.in", duration: 0.42 },
-            1.18
-          );
-        }
-        if (stage2FloorRef.current) {
-          tl.to(
-            stage2FloorRef.current,
-            { autoAlpha: 0, yPercent: 16, ease: "power2.in", duration: 0.42 },
-            1.2
+            { yPercent: -115, autoAlpha: 0, ease: "power2.in", duration: 0.08 },
+            0.26
           );
         }
         if (orbitWrapRef.current) {
           // Animate only autoAlpha (no transform) so orbitWrapRef never creates a stacking context in Stages 1-2
           tl.to(
             orbitWrapRef.current,
-            { autoAlpha: 0, ease: "power2.inOut", duration: 0.45 },
-            1.18
+            { autoAlpha: 0, ease: "power2.inOut", duration: 0.09 },
+            0.26
+          );
+        }
+        if (stage2FloorRef.current) {
+          tl.to(
+            stage2FloorRef.current,
+            { autoAlpha: 0, yPercent: 16, ease: "power2.in", duration: 0.1 },
+            0.27
           );
         }
 
-        // Polarity flip: Light canvas background + pure jet-black silhouette
-        if (stage3BgRef.current) {
+        // 2. Zoom both dark-stage & light-iris silhouettes in exact subpixel lockstep to center
+        if (silTargets.length) {
           tl.to(
-            stage3BgRef.current,
-            { autoAlpha: 1, ease: "power2.inOut", duration: 0.52 },
-            1.32
-          );
-        }
-        if (heroSilDarkRef.current) {
-          tl.to(
-            heroSilDarkRef.current,
-            { opacity: 1, ease: "power2.inOut", duration: 0.48 },
-            1.34
-          );
-        }
-
-        // Zoom silhouette huge into dead center (bottom-anchored)
-        if (heroStageRef.current) {
-          tl.to(
-            heroStageRef.current,
+            silTargets,
             {
               xPercent: 0,
               yPercent: 0,
               scale: isDesktop ? 1.24 : 1.08,
               ease: "power3.inOut",
-              duration: 0.78,
+              duration: 0.19,
             },
-            1.24
+            0.31
           );
         }
 
-        // Reveal Stage 3 editorial top-left tagline + giant inverted AI ENGINEER headline
-        if (stage3TaglineRef.current) {
-          tl.to(
-            stage3TaglineRef.current,
-            { autoAlpha: 1, yPercent: 0, ease: "power2.out", duration: 0.48 },
-            1.56
-          );
-        }
+        // 3. Stage 3 giant inverted AI ENGINEER rises cleanly AFTER Iris Wipe > 60% open
         if (stage3TitleRef.current) {
           tl.to(
             stage3TitleRef.current,
@@ -344,35 +334,165 @@ export default function Version3Page() {
               yPercent: 0,
               scale: 1,
               ease: "power3.out",
-              duration: 0.56,
+              duration: 0.12,
             },
-            1.52
+            0.44
           );
         }
 
-        // Subtle recessed depth on Stage 3 while #work dark curtain pushes up over it (2.15 -> 3.07)
+        /* =========================================================
+           WORK CURTAIN RECESS (t: 0.75 -> 1.00)
+           ========================================================= */
         if (stage3TitleRef.current) {
           tl.to(
             stage3TitleRef.current,
-            { yPercent: -12, scale: 0.95, ease: "none", duration: 0.92 },
-            2.15
+            { yPercent: -12, scale: 0.95, ease: "none", duration: 0.25 },
+            0.75
           );
         }
-        if (heroStageRef.current) {
+        if (silTargets.length) {
           tl.to(
-            heroStageRef.current,
-            { yPercent: -6, ease: "none", duration: 0.92 },
-            2.15
+            silTargets,
+            { yPercent: -6, ease: "none", duration: 0.25 },
+            0.75
           );
         }
+        if (stage3DiscRef.current) {
+          tl.to(
+            stage3DiscRef.current,
+            { yPercent: -8, ease: "none", duration: 0.25 },
+            0.75
+          );
+        }
+        // Guarantee timeline duration is strictly 1.0
+        tl.to({}, { duration: 0.001 }, 0.999);
+
+        const syncFrame = (raw: number) => {
+          const t = mapHeroProgress(raw);
+          tl.progress(t);
+
+          // Radial Iris Polarity Wipe (t: 0.34 -> 0.50) expanding from the silhouette's head
+          const wipeP = clamp01((t - 0.34) / 0.16);
+          const iris = stage3IrisRef.current;
+          const ringSvg = stage3RingSvgRef.current;
+          const ringCircle = stage3RingCircleRef.current;
+
+          if (iris) {
+            if (wipeP <= 0) {
+              iris.style.visibility = "hidden";
+              iris.style.clipPath = "circle(0px at 50% 50%)";
+              if (ringSvg) ringSvg.style.opacity = "0";
+            } else if (wipeP >= 1) {
+              iris.style.visibility = "visible";
+              iris.style.clipPath = "none";
+              if (ringSvg) ringSvg.style.opacity = "0";
+            } else {
+              const secW = section.offsetWidth || window.innerWidth;
+              const secH = section.offsetHeight || window.innerHeight;
+              const stageW = heroStageRef.current?.offsetWidth || secW;
+              const curX = heroStageRef.current
+                ? Number(gsap.getProperty(heroStageRef.current, "xPercent")) || 0
+                : 0;
+              const curScale = heroStageRef.current
+                ? Number(gsap.getProperty(heroStageRef.current, "scale")) || 1
+                : 1;
+
+              const headX = secW * 0.5 + (curX / 100) * stageW;
+              const headY = Math.max(secH * 0.16, secH * (1 - 0.73 * curScale));
+              const maxR =
+                Math.hypot(
+                  Math.max(headX, secW - headX),
+                  Math.max(headY, secH - headY)
+                ) * 1.04;
+              const r = Math.pow(wipeP, 1.7) * maxR;
+
+              iris.style.visibility = "visible";
+              iris.style.clipPath = `circle(${r.toFixed(1)}px at ${headX.toFixed(1)}px ${headY.toFixed(1)}px)`;
+
+              if (ringSvg && ringCircle) {
+                ringCircle.setAttribute("cx", headX.toFixed(1));
+                ringCircle.setAttribute("cy", headY.toFixed(1));
+                ringCircle.setAttribute("r", r.toFixed(1));
+                ringSvg.style.opacity = Math.sin(wipeP * Math.PI).toFixed(3);
+              }
+            }
+          }
+
+          // Subtle chime when OrbitCards withdraw or return across the Stage 2 -> 3 boundary
+          const orbitVisible = t < 0.31;
+          if (orbitVisible !== lastOrbitVisible) {
+            lastOrbitVisible = orbitVisible;
+            soundEngine.playClick();
+          }
+
+          // Stage 3 Editorial Lede + 5 Discipline Tags (--dp: 0 -> 1 across t: 0.48 -> 0.74)
+          const dp = clamp01((t - 0.48) / 0.26);
+          if (stage3DiscRef.current) {
+            stage3DiscRef.current.style.setProperty("--dp", dp.toFixed(4));
+          }
+
+          const tickedCount = STAGE3_DISCIPLINE_TAGS.filter(
+            (_, idx) => dp * 8.5 - idx * 1.05 - 1.8 > 0
+          ).length;
+          if (tickedCount > lastTickedCount) {
+            for (let i = lastTickedCount; i < tickedCount; i++) {
+              soundEngine.playDrop(i);
+            }
+          }
+          lastTickedCount = tickedCount;
+
+          // Deterministic HUD Light Mode & Active Chapter (100% synced forward & backward)
+          const nextHudLight = wipeP >= 0.55 && raw < 0.975;
+          if (nextHudLight !== lastHudLight) {
+            lastHudLight = nextHudLight;
+            setHeroHudLight(nextHudLight);
+          }
+
+          const nextStage: 0 | 1 | 2 | 3 =
+            raw >= 0.975 ? 3 : wipeP >= 0.55 ? 2 : t >= 0.14 ? 1 : 0;
+          if (nextStage !== lastStage) {
+            lastStage = nextStage;
+            handleChapterChange(V3_CHAPTERS[nextStage]);
+          }
+        };
+
+        const st = ScrollTrigger.create({
+          trigger: section,
+          start: "top top",
+          end: "+=400%",
+          pin: true,
+          anticipatePin: 1,
+          refreshPriority: 10,
+          onUpdate: (self) => syncFrame(self.progress),
+          onRefresh: (self) => syncFrame(self.progress),
+          onLeave: () => {
+            lastHudLight = false;
+            setHeroHudLight(false);
+          },
+          onLeaveBack: () => {
+            lastHudLight = false;
+            setHeroHudLight(false);
+          },
+        });
+
+        syncFrame(st.progress);
+
+        return () => {
+          st.kill();
+          tl.kill();
+          ScrollTrigger.removeEventListener("refreshInit", syncWorkOverlap);
+        };
       }
     );
 
-    const raf = requestAnimationFrame(() => ScrollTrigger.refresh());
+    const raf = requestAnimationFrame(() => {
+      ScrollTrigger.sort();
+      ScrollTrigger.refresh();
+    });
 
     return () => {
       cancelAnimationFrame(raf);
-      setHudLight(false);
+      setHeroHudLight(false);
       mm.revert();
     };
   }, [handleChapterChange]);
@@ -406,12 +526,16 @@ export default function Version3Page() {
             start: "top bottom",
             end: "top top",
             scrub: true,
+            refreshPriority: 5,
           },
         });
       });
     });
 
-    const raf = requestAnimationFrame(() => ScrollTrigger.refresh());
+    const raf = requestAnimationFrame(() => {
+      ScrollTrigger.sort();
+      ScrollTrigger.refresh();
+    });
     return () => {
       cancelAnimationFrame(raf);
       mm.revert();
@@ -422,17 +546,6 @@ export default function Version3Page() {
     const next = !soundOn;
     soundEngine.setEnabled(next);
     setSoundOn(next);
-  };
-
-  const handleCopyEmail = async () => {
-    soundEngine.playClick();
-    try {
-      await navigator.clipboard.writeText(CONTACT_DATA.email);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2200);
-    } catch {
-      // ignore
-    }
   };
 
   return (
@@ -446,6 +559,9 @@ export default function Version3Page() {
         aria-hidden="true"
       />
 
+      {/* WebGL2 Infinite Purple Space Corridor behind Manifesto -> Services -> About -> Contact */}
+      <V3AmbientStage />
+
       {introOpen && <V3Intro onFinish={handleFinishIntro} />}
 
       <FigmaHoverOverlay />
@@ -457,7 +573,7 @@ export default function Version3Page() {
         lightTheme={hudLight}
         onToggleSound={handleToggleSound}
         onReplayIntro={() => setIntroOpen(true)}
-        onNavigate={(selector) => scrollToTarget(selector)}
+        onNavigate={(selector) => jumpToTarget(selector)}
         onHoverSound={() => soundEngine.playClick()}
       />
 
@@ -488,15 +604,6 @@ export default function Version3Page() {
             <div className="v3-perspective-floor" />
           </div>
 
-          {/* Stage 3: Light Canvas Polarity Inversion Backdrop */}
-          <div
-            ref={stage3BgRef}
-            className="pointer-events-none invisible absolute inset-0 z-[5] bg-[#EDECF1] opacity-0"
-            aria-hidden="true"
-          >
-            <div className="v3-bg-grid-light absolute inset-0" />
-          </div>
-
           <div className="relative mx-auto flex h-full w-full max-w-[1440px] flex-col justify-between px-5 pt-20 pb-14 sm:px-9 sm:pt-24 sm:pb-16">
             {/* Stage 1: Top-left TrueFocus discipline switcher */}
             <div ref={heroTopRef} className="relative z-30 will-change-transform">
@@ -509,16 +616,13 @@ export default function Version3Page() {
               />
             </div>
 
-            {/* Shared Silhouette + OrbitCards Stage (migrates across Stages 1 -> 2 -> 3) */}
+            {/* Shared Silhouette + OrbitCards Stage (Dark Polarity: Stages 1 -> 2) */}
             <div
               ref={heroStageRef}
               className="pointer-events-none absolute inset-0 z-10 will-change-transform"
             >
-              {/* Solid Light Silhouette (inverts to pure black in Stage 3) */}
-              <V3HeroSilhouette
-                containerRef={heroSilRef}
-                darkLayerRef={heroSilDarkRef}
-              />
+              {/* Solid Light Silhouette */}
+              <V3HeroSilhouette containerRef={heroSilRef} />
 
               {/* 3D Orbiting Tech Cards revolving around the head */}
               <div ref={orbitWrapRef} className="absolute inset-0">
@@ -554,50 +658,32 @@ export default function Version3Page() {
               </div>
             </div>
 
-            {/* Stage 2: Giant 2-Line Editorial Identity Headline (inverts over white silhouette) */}
+            {/* Stage 2: Giant 2-Line Masked Editorial Identity Headline (inverts over white silhouette) */}
             <div
               className="pointer-events-none absolute inset-0 z-20 flex flex-col justify-center px-5 mix-blend-difference sm:px-9"
               aria-hidden="true"
             >
               <div className="w-full -translate-y-4 sm:-translate-y-6">
-                <div
-                  ref={stage2Line1Ref}
-                  className="invisible text-left text-[clamp(3.6rem,13.6vw,13.2rem)] leading-[0.86] font-black tracking-[-0.045em] text-white uppercase opacity-0 will-change-transform"
-                >
-                  NEXT GEN
+                <div className="overflow-hidden pb-1">
+                  <div
+                    ref={stage2Line1Ref}
+                    className="invisible text-left text-[clamp(3.6rem,13.6vw,13.2rem)] leading-[0.86] font-black tracking-[-0.045em] text-white uppercase opacity-0 will-change-transform"
+                  >
+                    NEXT GEN
+                  </div>
                 </div>
-                <div
-                  ref={stage2Line2Ref}
-                  className="invisible mt-1 pl-[8vw] text-left text-[clamp(3.6rem,13.6vw,13.2rem)] leading-[0.86] font-black tracking-[-0.045em] text-white uppercase opacity-0 will-change-transform sm:pl-[11vw]"
-                >
-                  FRONTEND
+                <div className="mt-1 overflow-hidden pb-1 pl-[8vw] sm:pl-[11vw]">
+                  <div
+                    ref={stage2Line2Ref}
+                    className="invisible text-left text-[clamp(3.6rem,13.6vw,13.2rem)] leading-[0.86] font-black tracking-[-0.045em] text-white uppercase opacity-0 will-change-transform"
+                  >
+                    FRONTEND
+                    <span
+                      className="ml-2 inline-block size-[0.14em] bg-[#B4A1FB] align-baseline"
+                      aria-hidden="true"
+                    />
+                  </div>
                 </div>
-              </div>
-            </div>
-
-            {/* Stage 3: Top-Left Editorial Discipline Statement */}
-            <div
-              ref={stage3TaglineRef}
-              className="pointer-events-none invisible absolute top-[20%] left-5 z-20 opacity-0 will-change-transform sm:left-10"
-              aria-hidden="true"
-            >
-              <p className="text-xl leading-[1.18] font-medium tracking-[-0.025em] text-[#040306]/42 sm:text-3xl">
-                Built with craft.
-                <br />
-                Scaled with AI.
-              </p>
-            </div>
-
-            {/* Stage 3: Giant Single-Line Discipline Headline (auto-inverts black/white over silhouette) */}
-            <div
-              className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center px-4 mix-blend-difference sm:px-8"
-              aria-hidden="true"
-            >
-              <div
-                ref={stage3TitleRef}
-                className="invisible w-full text-center text-[clamp(3.2rem,13.4vw,12.8rem)] leading-[0.88] font-black tracking-[-0.045em] whitespace-nowrap text-white uppercase opacity-0 will-change-transform"
-              >
-                AI ENGINEER
               </div>
             </div>
 
@@ -647,6 +733,89 @@ export default function Version3Page() {
                 </div>
               </div>
           </div>
+
+          {/* =====================================================
+              STAGE 03: RADIAL IRIS POLARITY-INVERTED LAYER (Light Canvas + Pure Black Silhouette + AI ENGINEER + 5 Tags)
+             ===================================================== */}
+          <div ref={stage3IrisRef} className="v3-stage3-iris" aria-hidden="true">
+            <div className="v3-bg-grid-light absolute inset-0" />
+
+            <div className="relative mx-auto h-full w-full max-w-[1440px]">
+              {/* Synchronized Pure Jet-Black Twin Silhouette (subpixel locked to heroStageRef) */}
+              <div
+                ref={stage3SilStageRef}
+                className="pointer-events-none absolute inset-0 z-10 will-change-transform"
+              >
+                <div className="pointer-events-none absolute inset-x-0 -bottom-[44%] flex h-[140%] items-end justify-center overflow-hidden">
+                  <div className="relative h-full w-full max-w-[1170px]">
+                    <Image
+                      src="/Firefly_RemoveBackground.png"
+                      alt=""
+                      fill
+                      sizes="1170px"
+                      className="v3-silhouette-dark object-contain object-bottom"
+                      priority
+                    />
+                  </div>
+                </div>
+              </div>
+
+              {/* Stage 3 Editorial Lede (Left) + 5 Sequential Discipline Tags (Right) */}
+              <div
+                ref={stage3DiscRef}
+                className="v3-disc-layer pointer-events-none absolute inset-0 z-30"
+              >
+                <div className="v3-disc-lede absolute top-[15%] left-5 sm:top-[18%] sm:left-10">
+                  <p className="text-xl leading-[1.12] font-bold tracking-[-0.025em] text-[#040306]/85 sm:text-3xl lg:text-[2.15rem]">
+                    Built with craft.
+                    <br />
+                    Scaled with AI.
+                  </p>
+                </div>
+
+                <ul className="v3-disc-tags v3-mono absolute top-[15%] right-5 hidden sm:top-[18%] sm:right-10 sm:grid">
+                  {STAGE3_DISCIPLINE_TAGS.map((tag, idx) => (
+                    <li
+                      key={tag}
+                      style={{ ["--i" as string]: idx }}
+                    >
+                      <span>{tag}</span>
+                      <i aria-hidden="true" />
+                    </li>
+                  ))}
+                </ul>
+              </div>
+
+              {/* Stage 3 Giant Single-Line Headline (auto-inverts razor-sharp over black silhouette & light canvas) */}
+              <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center px-4 mix-blend-difference sm:px-8">
+                <div className="w-full overflow-hidden py-2">
+                  <div
+                    ref={stage3TitleRef}
+                    className="invisible w-full text-center text-[clamp(3.2rem,13.4vw,12.8rem)] leading-[0.88] font-black tracking-[-0.045em] whitespace-nowrap text-white uppercase opacity-0 will-change-transform"
+                  >
+                    AI ENGINEER
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Lavender Shockwave Ring riding the exact Radial Iris edge */}
+          <svg
+            ref={stage3RingSvgRef}
+            className="v3-stage3-ring-svg"
+            aria-hidden="true"
+          >
+            <circle
+              ref={stage3RingCircleRef}
+              cx="50%"
+              cy="50%"
+              r="0"
+              fill="none"
+              stroke="#B4A1FB"
+              strokeWidth="2.5"
+            />
+          </svg>
         </section>
 
         {/* =====================================================
@@ -700,7 +869,7 @@ export default function Version3Page() {
                         type="button"
                         onClick={() => {
                           soundEngine.playClick();
-                          scrollToTarget(`#work-${p.slug}`);
+                          jumpToTarget(`#work-${p.slug}`);
                         }}
                         data-cursor="Jump"
                         className="v3-flip-trigger text-[#A4A2A9] transition hover:text-[#EDECF1]"
@@ -757,204 +926,25 @@ export default function Version3Page() {
         {/* =====================================================
             05 · MANIFESTO (Pinned Scroll Chapter)
            ===================================================== */}
-        <V3Manifesto />
+        <V3Manifesto onLightChange={setManifestoHudLight} />
 
         {/* =====================================================
-            04 · SERVICES & 05 · ABOUT & 06 · CONTACT
+            06 · SERVICES (Full-Bleed Directional Curtain + Floating Trail + Stack Loop)
            ===================================================== */}
-        <div className="mx-auto max-w-7xl px-5 sm:px-8">
-          <V3Services onHoverSound={() => soundEngine.playClick()} />
+        <V3Services
+          onHoverSound={() => soundEngine.playClick()}
+          onOpenCase={(slug) => setActiveSlug(slug)}
+        />
 
-          {/* ===================================================
-              05 · ABOUT & EXPERIENCE
-             =================================================== */}
-          <section
-            id="about"
-            className="border-t border-[#EDECF1]/10 py-20 sm:py-28"
-          >
-            <div className="grid gap-12 lg:grid-cols-[0.95fr_1.05fr]">
-              <div>
-                <div className="v3-mono text-xs uppercase tracking-[0.2em] text-[#B4A1FB]">
-                  05 · About &amp; Experience
-                </div>
-                <SplitTextReveal
-                  text={`${ABOUT_DATA.headlinePrimary} ${ABOUT_DATA.headlineSecondary}`}
-                  mode="lines"
-                  className="mt-2 text-3xl font-black tracking-tight sm:text-4xl"
-                />
+        {/* =====================================================
+            07 · ABOUT (12-Col Editorial + Bayer 4x4 Dither Portrait Lens)
+           ===================================================== */}
+        <V3About />
 
-                <BlurText
-                  text={ABOUT_DATA.bio}
-                  className="mt-5 text-sm leading-relaxed text-[#EDECF1]/85 sm:text-base"
-                />
-
-                {/* Portrait + Location frame */}
-                <FigmaCard className="group relative mt-8 flex items-center gap-5 p-4">
-                  <div className="relative size-20 shrink-0 overflow-hidden border border-[#B4A1FB]/30 bg-[#140C23]">
-                    <Image
-                      src="/avatar.png"
-                      alt="Nguyen Thanh Vinh portrait"
-                      fill
-                      sizes="80px"
-                      className="object-cover transition duration-500 group-hover:scale-105"
-                    />
-                  </div>
-                  <div>
-                    <div className="v3-mono text-[10px] tracking-[0.18em] text-[#B4A1FB]">
-                      BASED IN HO CHI MINH CITY, VN
-                    </div>
-                    <div className="mt-1 text-base font-bold text-[#EDECF1]">
-                      Nguyen Thanh Vinh
-                    </div>
-                    <div className="v3-mono mt-1 text-[11px] text-[#A4A2A9]">
-                      Frontend Developer · YouMed &amp; UTH
-                    </div>
-                  </div>
-                </FigmaCard>
-
-                <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
-                  {ABOUT_DATA.kpis.map((kpi) => (
-                    <FigmaCard key={kpi.label} className="p-4">
-                      <div className="text-2xl font-black text-[#B4A1FB]">
-                        {kpi.value}
-                      </div>
-                      <div className="v3-mono mt-1 text-[10px] text-[#A4A2A9]">
-                        {kpi.label}
-                      </div>
-                    </FigmaCard>
-                  ))}
-                </div>
-              </div>
-
-              <div className="space-y-4">
-                {EXPERIENCE_DATA.map((item) => (
-                  <FigmaCard
-                    as="article"
-                    key={item.company}
-                    className="p-6"
-                  >
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="v3-mono text-[11px] uppercase tracking-wider text-[#B4A1FB]">
-                        {item.label}
-                      </span>
-                      <span className="v3-mono text-xs text-[#A4A2A9]">
-                        {item.period}
-                      </span>
-                    </div>
-                    <div className="mt-2 flex items-center justify-between gap-3">
-                      <h3 className="text-lg font-bold">{item.company}</h3>
-                      {item.linkUrl && (
-                        <a
-                          href={item.linkUrl}
-                          target="_blank"
-                          rel="noreferrer"
-                          data-cursor="Visit"
-                          className="v3-flip-trigger v3-mono text-xs text-[#EDECF1]/80"
-                        >
-                          <FlipText
-                            text={item.linkLabel ?? "Visit ↗"}
-                            backClassName="text-[#B4A1FB]"
-                          />
-                        </a>
-                      )}
-                    </div>
-                    <div className="text-xs text-[#A4A2A9]">
-                      {item.role} · {item.location}
-                    </div>
-                    <p className="mt-3 text-sm leading-relaxed text-[#EDECF1]/80">
-                      {item.summary}
-                    </p>
-                  </FigmaCard>
-                ))}
-              </div>
-            </div>
-          </section>
-
-          {/* ===================================================
-              06 · CONTACT & CURVED LOOP FOOTER
-             =================================================== */}
-          <footer
-            id="contact"
-            className="border-t border-[#EDECF1]/10 pt-16 pb-20 sm:pt-24 sm:pb-24"
-          >
-            <CurvedLoop />
-
-            <FigmaCard
-              variant="elevated"
-              className="mt-8 p-8 text-center sm:p-14"
-            >
-              <div className="v3-mono text-xs uppercase tracking-[0.2em] text-[#B4A1FB]">
-                06 · Let’s Connect
-              </div>
-              <SplitTextReveal
-                text={CONTACT_DATA.headline}
-                className="mt-3 text-3xl font-black tracking-tight sm:text-5xl"
-              />
-              <p className="mx-auto mt-3 max-w-lg text-sm text-[#A4A2A9] sm:text-base">
-                {CONTACT_DATA.subtitle}
-              </p>
-
-              <div className="mt-8">
-                <a
-                  href={`mailto:${CONTACT_DATA.email}`}
-                  data-cursor="Email"
-                  className="v3-flip-trigger inline-block border-b border-[#B4A1FB]/60 pb-1 text-lg font-bold tracking-tight sm:text-3xl"
-                >
-                  <FlipText
-                    text={CONTACT_DATA.email}
-                    backClassName="text-[#B4A1FB]"
-                  />
-                </a>
-              </div>
-
-              <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
-                <button
-                  type="button"
-                  onClick={handleCopyEmail}
-                  data-cursor="Copy"
-                  data-magnetic="0.22"
-                  className="v3-flip-trigger v3-mono bg-[#B4A1FB] px-5 py-3 text-xs font-bold text-[#040306]"
-                >
-                  <FlipText
-                    text={copied ? "Copied ✓" : "Copy Email"}
-                    backClassName="text-[#040306]"
-                  />
-                </button>
-                {CONTACT_DATA.links.map((link) => (
-                  <a
-                    key={link.label}
-                    href={link.href}
-                    target="_blank"
-                    rel="noreferrer"
-                    data-cursor="Open"
-                    data-magnetic="0.18"
-                    className="v3-flip-trigger v3-mono border border-[#EDECF1]/20 px-4 py-3 text-xs text-[#EDECF1] transition hover:border-[#B4A1FB]"
-                  >
-                    <FlipText
-                      text={link.label}
-                      backClassName="text-[#B4A1FB]"
-                    />
-                  </a>
-                ))}
-              </div>
-            </FigmaCard>
-
-            <div className="v3-mono mt-8 flex flex-col items-center justify-between gap-3 text-xs text-[#A4A2A9] sm:flex-row">
-              <span>{CONTACT_DATA.footerText}</span>
-              <button
-                type="button"
-                onClick={() => {
-                  soundEngine.playClick();
-                  scrollToTarget(0);
-                }}
-                data-cursor="Top"
-                className="v3-flip-trigger uppercase tracking-widest text-[#EDECF1]"
-              >
-                <FlipText text="Back to Top ↑" backClassName="text-[#B4A1FB]" />
-              </button>
-            </div>
-          </footer>
-        </div>
+        {/* =====================================================
+            08 · CONTACT & INTERACTIVE PARTICLE SIGNATURE
+           ===================================================== */}
+        <V3ContactSignature onBackToTop={() => jumpToTarget(0)} />
       </main>
 
       <V3WorkModal

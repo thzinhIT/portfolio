@@ -66,6 +66,8 @@ export interface V3ServiceItem {
   tags: string[];
   metric: string;
   accentLabel: string;
+  caseSlug: string;
+  cursorLabel: string;
 }
 
 export const V3_SERVICES: V3ServiceItem[] = [
@@ -78,6 +80,8 @@ export const V3_SERVICES: V3ServiceItem[] = [
     tags: ["Next.js", "React", "TypeScript", "Tailwind CSS"],
     metric: "< 1.1s FCP",
     accentLabel: "SYSTEMS & CORE WEB VITALS",
+    caseSlug: "youmed",
+    cursorLabel: "See YouMed",
   },
   {
     num: "02",
@@ -88,6 +92,8 @@ export const V3_SERVICES: V3ServiceItem[] = [
     tags: ["Angular", "RxJS", "PrimeNG", "TanStack Query"],
     metric: "ZERO RELOAD FLOWS",
     accentLabel: "YOUMED · MOH PORTAL",
+    caseSlug: "doctor-workspace",
+    cursorLabel: "See Workspace",
   },
   {
     num: "03",
@@ -98,6 +104,8 @@ export const V3_SERVICES: V3ServiceItem[] = [
     tags: ["Socket.io", "Gemini Vision", "WebRTC", "i18n"],
     metric: "LIVE BIDIRECTIONAL",
     accentLabel: "REAL-TIME + AI VISION",
+    caseSlug: "y360",
+    cursorLabel: "See Y360",
   },
   {
     num: "04",
@@ -108,6 +116,8 @@ export const V3_SERVICES: V3ServiceItem[] = [
     tags: ["GSAP", "Lenis", "Three.js", "WebGL Shaders"],
     metric: "60 FPS MOTION",
     accentLabel: "CREATIVE ENGINEERING",
+    caseSlug: "ecommerce-ai",
+    cursorLabel: "See AI Vision",
   },
 ];
 

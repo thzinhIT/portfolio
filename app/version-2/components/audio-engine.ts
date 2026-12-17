@@ -97,6 +97,48 @@ class SoundEngine {
     osc.stop(ctx.currentTime + 0.065);
   }
 
+  public playKey() {
+    if (!this.enabled) return;
+    const ctx = this.ensureContext();
+    if (!ctx || !this.masterGain) return;
+
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = "triangle";
+    const jitter = (Math.random() - 0.5) * 90;
+    osc.frequency.setValueAtTime(920 + jitter, ctx.currentTime);
+    osc.frequency.exponentialRampToValueAtTime(340, ctx.currentTime + 0.028);
+
+    gain.gain.setValueAtTime(0.038, ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.0008, ctx.currentTime + 0.032);
+
+    osc.connect(gain);
+    gain.connect(this.masterGain);
+    osc.start();
+    osc.stop(ctx.currentTime + 0.035);
+  }
+
+  public playDrop(step = 0) {
+    if (!this.enabled) return;
+    const ctx = this.ensureContext();
+    if (!ctx || !this.masterGain) return;
+
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    const base = 360 + (step % 5) * 42;
+    osc.type = "sine";
+    osc.frequency.setValueAtTime(base, ctx.currentTime);
+    osc.frequency.exponentialRampToValueAtTime(base * 1.45, ctx.currentTime + 0.045);
+
+    gain.gain.setValueAtTime(0.036, ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.0008, ctx.currentTime + 0.06);
+
+    osc.connect(gain);
+    gain.connect(this.masterGain);
+    osc.start();
+    osc.stop(ctx.currentTime + 0.065);
+  }
+
   public playZoneChime() {
     if (!this.enabled) return;
     const ctx = this.ensureContext();

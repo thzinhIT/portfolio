@@ -194,7 +194,7 @@ export function BlurText({ text, className = "" }: BlurTextProps) {
    ----------------------------------------------------------- */
 interface SplitTextRevealProps {
   text: string;
-  as?: "h2" | "h3" | "p";
+  as?: "h2" | "h3" | "p" | "span";
   mode?: "chars" | "lines";
   className?: string;
 }
@@ -205,7 +205,7 @@ export function SplitTextReveal({
   mode = "chars",
   className = "",
 }: SplitTextRevealProps) {
-  const elRef = useRef<HTMLHeadingElement | HTMLParagraphElement | null>(null);
+  const elRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
     const el = elRef.current;

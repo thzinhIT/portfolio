@@ -12,15 +12,27 @@ gsap.registerPlugin(ScrollTrigger);
 interface UseV3ScrollDirectorOptions {
   onChapterChange: (chapter: V3Chapter) => void;
   onProgress: (progress: number) => void;
+  locked?: boolean;
 }
 
 export function useV3ScrollDirector({
   onChapterChange,
   onProgress,
+  locked = false,
 }: UseV3ScrollDirectorOptions) {
   const lenisRef = useRef<Lenis | null>(null);
   const stairsRef = useRef<HTMLDivElement | null>(null);
   const jumpingRef = useRef(false);
+  const lockedRef = useRef(locked);
+
+  useEffect(() => {
+    lockedRef.current = locked;
+    if (locked) {
+      lenisRef.current?.stop();
+    } else if (!jumpingRef.current) {
+      lenisRef.current?.start();
+    }
+  }, [locked]);
 
   useEffect(() => {
     const prefersReduced = window.matchMedia(
@@ -34,6 +46,9 @@ export function useV3ScrollDirector({
       touchMultiplier: 1.5,
     });
     lenisRef.current = lenis;
+    if (lockedRef.current) {
+      lenis.stop();
+    }
 
     const onLenisScroll = ({ progress }: { progress: number }) => {
       ScrollTrigger.update();

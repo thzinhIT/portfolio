@@ -16,7 +16,7 @@ const PROMPT_TEXT = "Anyone can prompt.";
 const FAST_TEXT = "AI makes it fast.";
 const SCRAMBLE_CHARS = "#%&*+=<>/[]{}_";
 
-// Master timeline timestamps (seconds on virtual 21.55s scrubbed timeline)
+// Master timeline timestamps (seconds on virtual 24.85s scrubbed timeline)
 const Z = {
   curIn: 3.3,
   marqA: 4.05,
@@ -45,16 +45,23 @@ const Z = {
   penOn: 19.3,
   drawFrom: 19.4,
   drawTo: 20.35,
-  sqClick: 20.66,
-  closeFrom: 20.7,
-  closeTo: 21.35,
-  curOut: 21.1,
-  end: 21.55,
+  sig1From: 21.15,
+  sig1To: 21.75,
+  sig2From: 21.9,
+  sig2To: 22.95,
+  sig3From: 23.1,
+  sig3To: 23.25,
+  sqClick: 23.95,
+  closeFrom: 24.0,
+  closeTo: 24.65,
+  curOut: 24.4,
+  end: 24.85,
 } as const;
 
 const CLICK_TIMES = [Z.lock, Z.dbl1, Z.dbl2, Z.see, Z.sqClick];
-const KEY_TIMES = [Z.typeA, Z.typeI, Z.enter3, Z.enter4];
-const HOLD_STOPS = [1.95, 5.5, 9.98, 14.17, 16.6, 20.55];
+const KEY_TIMES = [Z.typeA, Z.typeI, Z.enter3, Z.enter4, Z.sig3From];
+// Distinct hold stops: pause after purple underline (20.55), then scroll further to sign "Vinh" (hold at 23.55)
+const HOLD_STOPS = [1.95, 5.5, 9.98, 14.17, 16.6, 20.55, 23.55];
 const HOLD_DUR = 1.8;
 
 const clamp01 = (v: number) => (v < 0 ? 0 : v > 1 ? 1 : v);
@@ -120,8 +127,16 @@ type WaypointKey =
   | "rest5"
   | "u0"
   | "u1"
+  | "s1a"
+  | "s1b"
+  | "s2a"
+  | "s2b"
+  | "s3a"
+  | "s3b"
   | "sq"
   | "out";
+
+type CurveKey = "under" | "sig1" | "sig2" | "sig3";
 
 export function V3Manifesto({ onLightChange }: V3ManifestoProps) {
   const sectionRef = useRef<HTMLElement | null>(null);
@@ -148,6 +163,11 @@ export function V3Manifesto({ onLightChange }: V3ManifestoProps) {
     const fastTrack = qEl<HTMLElement>(".mf-fast-t");
     const underSvg = section.querySelector<SVGSVGElement>(".mf-under");
     const underPath = section.querySelector<SVGPathElement>(".mf-under path");
+    const sigSvg = section.querySelector<SVGSVGElement>(".mf-sig-svg");
+    const sigPath1 = section.querySelector<SVGPathElement>(".mf-sig-path--v");
+    const sigPath2 = section.querySelector<SVGPathElement>(".mf-sig-path--inh");
+    const sigPath3 = section.querySelector<SVGPathElement>(".mf-sig-path--dot");
+    const sigCap = qEl<HTMLElement>(".mf-sig-cap");
     const ngc = qEl<HTMLElement>(".mf-ngc");
     const des = qEl<HTMLElement>(".mf-des");
 
@@ -160,6 +180,11 @@ export function V3Manifesto({ onLightChange }: V3ManifestoProps) {
       !fastTrack ||
       !underSvg ||
       !underPath ||
+      !sigSvg ||
+      !sigPath1 ||
+      !sigPath2 ||
+      !sigPath3 ||
+      !sigCap ||
       !ngc ||
       !des
     ) {
@@ -266,6 +291,12 @@ export function V3Manifesto({ onLightChange }: V3ManifestoProps) {
       rest5: { x: 0, y: 0 },
       u0: { x: 0, y: 0 },
       u1: { x: 0, y: 0 },
+      s1a: { x: 0, y: 0 },
+      s1b: { x: 0, y: 0 },
+      s2a: { x: 0, y: 0 },
+      s2b: { x: 0, y: 0 },
+      s3a: { x: 0, y: 0 },
+      s3b: { x: 0, y: 0 },
       sq: { x: 0, y: 0 },
       out: { x: 0, y: 0 },
     };
@@ -275,12 +306,29 @@ export function V3Manifesto({ onLightChange }: V3ManifestoProps) {
     let lightRadius = 1;
     let closeRadius = 1;
     let pathLen = 1;
+    let sig1Len = 1;
+    let sig2Len = 1;
+    let sig3Len = 1;
     let maxBlur = 16;
     let focusCenter: Point = { x: 0, y: 0 };
-    let penCurve: Point[] = [
-      { x: 0, y: 0 },
-      { x: 0, y: 0 },
-    ];
+    const curves: Record<CurveKey, Point[]> = {
+      under: [
+        { x: 0, y: 0 },
+        { x: 0, y: 0 },
+      ],
+      sig1: [
+        { x: 0, y: 0 },
+        { x: 0, y: 0 },
+      ],
+      sig2: [
+        { x: 0, y: 0 },
+        { x: 0, y: 0 },
+      ],
+      sig3: [
+        { x: 0, y: 0 },
+        { x: 0, y: 0 },
+      ],
+    };
 
     // Walk offsetParent up to pin so layout coords ignore GSAP transforms
     const relOffset = (el: HTMLElement) => {
@@ -376,13 +424,56 @@ export function V3Manifesto({ onLightChange }: V3ManifestoProps) {
       pathLen = underPath.getTotalLength() || 1;
       underPath.style.strokeDasharray = `${pathLen.toFixed(1)} ${(pathLen + 20).toFixed(1)}`;
 
-      penCurve = [];
+      curves.under = [];
       for (let s = 0; s <= 48; s++) {
         const pt = underPath.getPointAtLength((pathLen * s) / 48);
-        penCurve.push({ x: underX + pt.x, y: underY + pt.y });
+        curves.under.push({ x: underX + pt.x, y: underY + pt.y });
       }
-      waypoints.u0 = penCurve[0];
-      waypoints.u1 = penCurve[penCurve.length - 1];
+      waypoints.u0 = curves.under[0];
+      waypoints.u1 = curves.under[curves.under.length - 1];
+
+      // Measure handwritten "Vinh" SVG signature strokes in pin-relative coords
+      const pinDom = pin.getBoundingClientRect();
+      const sigDom = sigSvg.getBoundingClientRect();
+      const sigOriginX = sigDom.left - pinDom.left;
+      const sigOriginY = sigDom.top - pinDom.top;
+      const sigScaleX = sigDom.width / 280;
+      const sigScaleY = sigDom.height / 96;
+
+      const sampleSigPath = (
+        el: SVGPathElement,
+        steps: number
+      ): { len: number; pts: Point[] } => {
+        const len = el.getTotalLength() || 1;
+        el.style.strokeDasharray = `${len.toFixed(1)} ${(len + 24).toFixed(1)}`;
+        const pts: Point[] = [];
+        for (let s = 0; s <= steps; s++) {
+          const pt = el.getPointAtLength((len * s) / steps);
+          pts.push({
+            x: sigOriginX + pt.x * sigScaleX,
+            y: sigOriginY + pt.y * sigScaleY,
+          });
+        }
+        return { len, pts };
+      };
+
+      const r1 = sampleSigPath(sigPath1, 36);
+      sig1Len = r1.len;
+      curves.sig1 = r1.pts;
+      waypoints.s1a = r1.pts[0];
+      waypoints.s1b = r1.pts[r1.pts.length - 1];
+
+      const r2 = sampleSigPath(sigPath2, 64);
+      sig2Len = r2.len;
+      curves.sig2 = r2.pts;
+      waypoints.s2a = r2.pts[0];
+      waypoints.s2b = r2.pts[r2.pts.length - 1];
+
+      const r3 = sampleSigPath(sigPath3, 12);
+      sig3Len = r3.len;
+      curves.sig3 = r3.pts;
+      waypoints.s3a = r3.pts[0];
+      waypoints.s3b = r3.pts[r3.pts.length - 1];
 
       const sqRect = relOffset(goodSq);
       waypoints.sq = {
@@ -413,7 +504,7 @@ export function V3Manifesto({ onLightChange }: V3ManifestoProps) {
       from: WaypointKey;
       to: WaypointKey;
       ease: (v: number) => number;
-      path?: boolean;
+      curve?: CurveKey;
     }> = [
       { a: Z.curIn, b: Z.curIn + 0.7, from: "in", to: "mA", ease: easeOut3 },
       { a: Z.marqA, b: Z.marqB, from: "mA", to: "mB", ease: easeInOut },
@@ -430,18 +521,47 @@ export function V3Manifesto({ onLightChange }: V3ManifestoProps) {
         from: "u0",
         to: "u1",
         ease: easeInOut,
-        path: true,
+        curve: "under",
       },
-      { a: 20.37, b: 20.62, from: "u1", to: "sq", ease: easeInOut },
-      { a: 20.85, b: 21.45, from: "sq", to: "out", ease: easeIn2 },
+      // After hold-stop at 20.55, scrolling further glides the pen down and signs "Vinh"
+      { a: 20.68, b: 21.12, from: "u1", to: "s1a", ease: easeInOut },
+      {
+        a: Z.sig1From,
+        b: Z.sig1To,
+        from: "s1a",
+        to: "s1b",
+        ease: easeInOut,
+        curve: "sig1",
+      },
+      { a: 21.77, b: 21.88, from: "s1b", to: "s2a", ease: easeInOut },
+      {
+        a: Z.sig2From,
+        b: Z.sig2To,
+        from: "s2a",
+        to: "s2b",
+        ease: easeInOut,
+        curve: "sig2",
+      },
+      { a: 22.97, b: 23.08, from: "s2b", to: "s3a", ease: easeInOut },
+      {
+        a: Z.sig3From,
+        b: Z.sig3To,
+        from: "s3a",
+        to: "s3b",
+        ease: easeInOut,
+        curve: "sig3",
+      },
+      { a: 23.62, b: 23.9, from: "s3b", to: "sq", ease: easeInOut },
+      { a: 24.15, b: 24.75, from: "sq", to: "out", ease: easeIn2 },
     ];
 
-    const samplePenCurve = (p: number): Point => {
-      const idx = p * (penCurve.length - 1);
-      const i0 = Math.min(penCurve.length - 2, Math.floor(idx));
+    const sampleCurve = (key: CurveKey, p: number): Point => {
+      const pts = curves[key];
+      const idx = p * (pts.length - 1);
+      const i0 = Math.min(pts.length - 2, Math.floor(idx));
       const f = idx - i0;
-      const a = penCurve[i0];
-      const b = penCurve[i0 + 1];
+      const a = pts[i0];
+      const b = pts[i0 + 1];
       return { x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f };
     };
 
@@ -454,7 +574,7 @@ export function V3Manifesto({ onLightChange }: V3ManifestoProps) {
       }
       if (t >= seg.b) return waypoints[seg.to];
       const u = seg.ease((t - seg.a) / (seg.b - seg.a));
-      if (seg.path) return samplePenCurve(u);
+      if (seg.curve) return sampleCurve(seg.curve, u);
       const from = waypoints[seg.from];
       const to = waypoints[seg.to];
       return {
@@ -516,7 +636,7 @@ export function V3Manifesto({ onLightChange }: V3ManifestoProps) {
         }
         cursorEl.classList.toggle(
           "is-pen",
-          t >= Z.penOn && t < Z.drawTo + 0.08
+          t >= Z.penOn && t < Z.sig3To + 0.14
         );
         cursorEl.classList.toggle("is-flip", curPos.x > pinW - 96);
 
@@ -667,6 +787,29 @@ export function V3Manifesto({ onLightChange }: V3ManifestoProps) {
         );
         underPath.style.visibility = drawP > 0 ? "inherit" : "hidden";
         underPath.style.strokeDashoffset = (pathLen * (1 - drawP)).toFixed(2);
+
+        // Live handwritten "Vinh" signature stroke draw synchronized with pen nib
+        const s1P = easeInOut(
+          clamp01((t - Z.sig1From) / (Z.sig1To - Z.sig1From))
+        );
+        sigPath1.style.visibility = s1P > 0 ? "inherit" : "hidden";
+        sigPath1.style.strokeDashoffset = (sig1Len * (1 - s1P)).toFixed(2);
+
+        const s2P = easeInOut(
+          clamp01((t - Z.sig2From) / (Z.sig2To - Z.sig2From))
+        );
+        sigPath2.style.visibility = s2P > 0 ? "inherit" : "hidden";
+        sigPath2.style.strokeDashoffset = (sig2Len * (1 - s2P)).toFixed(2);
+
+        const s3P = easeInOut(
+          clamp01((t - Z.sig3From) / (Z.sig3To - Z.sig3From))
+        );
+        sigPath3.style.visibility = s3P > 0 ? "inherit" : "hidden";
+        sigPath3.style.strokeDashoffset = (sig3Len * (1 - s3P)).toFixed(2);
+
+        const sigCapP = easeOut2(clamp01((t - Z.sig3To) / 0.22));
+        sigCap.style.opacity = sigCapP.toFixed(3);
+        sigCap.style.transform = `translate3d(0, ${((1 - sigCapP) * 6).toFixed(1)}px, 0)`;
 
         // 8. Tactile Web Audio cues when scrolling forward
         if (prevTime >= 0 && t > prevTime && t - prevTime < 1.2) {
@@ -1151,6 +1294,33 @@ export function V3Manifesto({ onLightChange }: V3ManifestoProps) {
               </span>
               <i className="mf-sq-dot" aria-hidden="true" />
             </h3>
+
+            {/* Handwritten "Vinh" Signature drawn live by the virtual pen cursor */}
+            <div className="mf-sig-wrap" aria-hidden="true">
+              <svg
+                className="mf-sig-svg"
+                viewBox="0 0 280 96"
+                fill="none"
+                aria-hidden="true"
+              >
+                {/* Stroke 1: Sweeping calligraphic capital "V" */}
+                <path
+                  className="mf-sig-path mf-sig-path--v"
+                  d="M22 24 C32 14, 38 22, 46 42 C53 60, 58 74, 64 76 C72 74, 92 34, 114 14"
+                />
+                {/* Stroke 2: Connected cursive "inh" + confident signature flourish */}
+                <path
+                  className="mf-sig-path mf-sig-path--inh"
+                  d="M96 54 C102 44, 108 42, 106 52 C104 62, 104 68, 112 66 C118 64, 124 46, 130 44 C136 42, 132 62, 132 66 C134 56, 144 43, 152 44 C158 45, 154 62, 156 66 C160 70, 168 62, 176 50 C186 34, 198 16, 194 12 C190 9, 180 26, 176 52 L173 68 C178 52, 190 42, 198 44 C204 46, 200 62, 204 66 C210 70, 224 62, 258 56"
+                />
+                {/* Stroke 3: Crisp lavender accent dot over "i" */}
+                <path
+                  className="mf-sig-path mf-sig-path--dot"
+                  d="M111 32 C113 30, 116 30, 118 32"
+                />
+              </svg>
+              <span className="mf-sig-cap v3-mono">— Signed · Vinh</span>
+            </div>
           </div>
         </div>
 

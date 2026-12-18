@@ -1,11 +1,11 @@
 "use client";
 
-import Image from "next/image";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { CaseStudy } from "@/app/version-2/data/v2-portfolio";
 import { WORK_METRICS } from "../data/v3-data";
 import { FlipText } from "./flip-text";
 import { V3FlexCarousel, type FlexCarouselSlide } from "./v3-flex-carousel";
+import { V3WorkReel } from "./v3-work-reels";
 
 /**
  * Drop real screenshot paths (e.g. "/work/youmed-1.webp") into each project's
@@ -18,14 +18,6 @@ export const WORK_GALLERY_IMAGES: Record<string, Array<string | null>> = {
   "kcb-portal": [null, null, null, null, null],
   "ecommerce-ai": [null, null, null, null, null],
 };
-
-const SLOT_TRANSFORMS = [
-  "rotateY(20deg) scale(0.92)",
-  "rotateY(10deg) scale(0.96)",
-  "rotateY(0deg) scale(1)",
-  "rotateY(-10deg) scale(0.96)",
-  "rotateY(-20deg) scale(0.92)",
-];
 
 interface V3WorkShowcaseProps {
   project: CaseStudy;
@@ -352,132 +344,29 @@ export function V3WorkShowcase({
               onOpenCase(project.slug);
             }
           }}
-          data-cursor="Case"
+          data-cursor="Open"
           aria-label={`Open ${project.title} case study`}
-          className={`group relative overflow-hidden border bg-[radial-gradient(ellipse_at_50%_0%,rgba(180,161,251,0.16),rgba(12,8,21,0.96)_58%,#040306_100%)] px-3 pt-8 pb-12 transition-[border-color,box-shadow] duration-500 will-change-transform sm:px-5 sm:pt-10 sm:pb-14 ${
+          className={`group relative h-[340px] w-full overflow-hidden border bg-[#08060D] transition-[border-color,box-shadow] duration-500 will-change-transform sm:h-[410px] lg:h-[min(66vh,43vw)] ${
             isMediaHovered
-              ? "border-[#B4A1FB]/65 shadow-[0_0_52px_rgba(180,161,251,0.18)]"
-              : "border-[#EDECF1]/12"
+              ? "border-[#EDECF1]/65 shadow-[0_0_52px_rgba(180,161,251,0.18)]"
+              : "border-[#EDECF1]/16"
           }`}
         >
           {/* Cursor-tracking lavender spotlight */}
           <div
             ref={spotlightRef}
-            className={`pointer-events-none absolute inset-0 z-10 transition-opacity duration-300 ${
+            className={`pointer-events-none absolute inset-0 z-30 transition-opacity duration-300 ${
               isMediaHovered ? "opacity-100" : "opacity-0"
             }`}
             aria-hidden="true"
           />
 
-          {/* 3D Curved 5-Card Media Strip */}
-          <div
-            className={`relative flex items-center justify-center gap-2.5 transition-transform duration-500 ease-out sm:gap-3.5 ${
-              isMediaHovered ? "scale-[1.015]" : "scale-100"
-            }`}
-            style={{ perspective: "1100px" }}
-          >
-            {slots.map((imgSrc, idx) => {
-              const isSelected = idx === activeSlot;
-              const isOuter = idx === 0 || idx === 4;
-              const label =
-                project.diagramNodes[idx % project.diagramNodes.length]
-                  ?.label ?? `Screen ${String(idx + 1).padStart(2, "0")}`;
-
-              return (
-                <div
-                  key={idx}
-                  onMouseEnter={() => setActiveSlot(idx)}
-                  style={{
-                    transform: SLOT_TRANSFORMS[idx],
-                    transformStyle: "preserve-3d",
-                  }}
-                  className={`relative aspect-[3/4.6] w-[26%] shrink-0 overflow-hidden rounded-lg border transition-all duration-300 sm:w-[22%] ${
-                    isOuter ? "hidden opacity-75 sm:block" : ""
-                  } ${
-                    isSelected
-                      ? "z-10 border-[#B4A1FB]/65 shadow-[0_18px_50px_rgba(4,3,6,0.9)]"
-                      : "border-[#EDECF1]/12 opacity-85 hover:opacity-100"
-                  }`}
-                >
-                  {imgSrc ? (
-                    <Image
-                      src={imgSrc}
-                      alt={`${project.title} screen ${idx + 1}`}
-                      fill
-                      sizes="(max-width: 768px) 30vw, 18vw"
-                      className="object-cover"
-                    />
-                  ) : (
-                    /* Refined Placeholder Frame until real screenshots are supplied */
-                    <div
-                      className="flex h-full w-full flex-col justify-between p-3 sm:p-3.5"
-                      style={{
-                        background:
-                          idx === 2
-                            ? `linear-gradient(165deg, rgba(20,12,35,0.95) 0%, ${metric.tint}22 55%, rgba(6,4,12,0.98) 100%)`
-                            : "linear-gradient(165deg, rgba(16,12,26,0.96) 0%, rgba(10,7,18,0.98) 100%)",
-                      }}
-                    >
-                      <div className="v3-mono flex items-center justify-between text-[8px] tracking-[0.14em] text-[#A4A2A9]/75">
-                        <span>{String(idx + 1).padStart(2, "0")}</span>
-                        <span
-                          className="size-1.5 rounded-full"
-                          style={{
-                            backgroundColor: isSelected
-                              ? metric.tint
-                              : "rgba(237,236,241,0.22)",
-                          }}
-                        />
-                      </div>
-
-                      <div className="my-auto space-y-2 text-center">
-                        <div className="mx-auto flex size-8 items-center justify-center rounded border border-[#EDECF1]/12 bg-[#040306]/50">
-                          <span
-                            className="v3-mono text-[9px] font-bold"
-                            style={{ color: metric.tint }}
-                          >
-                            {idx === 2 ? metric.statValue : `0${idx + 1}`}
-                          </span>
-                        </div>
-                        <div className="v3-mono text-[8px] tracking-[0.12em] text-[#EDECF1]/80 uppercase">
-                          {label}
-                        </div>
-                      </div>
-
-                      <div className="space-y-1">
-                        <div className="h-[2px] w-full bg-[#EDECF1]/10">
-                          <div
-                            className="h-full"
-                            style={{
-                              width: `${42 + idx * 12}%`,
-                              backgroundColor: isSelected
-                                ? metric.tint
-                                : "rgba(237,236,241,0.25)",
-                            }}
-                          />
-                        </div>
-                        <div className="v3-mono text-[7px] tracking-[0.14em] text-[#A4A2A9]/55 uppercase">
-                          MEDIA SLOT
-                        </div>
-                      </div>
-                    </div>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-
-          {/* Subtle glossy dark-floor reflection fade underneath the cards */}
-          <div
-            className="pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-[#040306] via-[#040306]/75 to-transparent"
-            aria-hidden="true"
+          {/* Bespoke animated showcase reel matching diegogomes.nl items 02-05 */}
+          <V3WorkReel
+            project={project}
+            hovered={isMediaHovered}
+            tintColor={metric.tint}
           />
-
-          {/* Bottom-left frame counter caption (matching diegogomes.nl) */}
-          <div className="v3-mono pointer-events-none absolute bottom-3 left-4 z-10 text-[10px] tracking-[0.12em] text-[#A4A2A9]/80">
-            {shortName} / screen {String(activeSlot + 1).padStart(2, "0")} of{" "}
-            {String(slots.length).padStart(2, "0")}
-          </div>
         </div>
         )}
       </div>

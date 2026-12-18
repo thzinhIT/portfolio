@@ -38,6 +38,14 @@ const STAGE3_DISCIPLINE_TAGS = [
   "Motion & WebGL",
 ];
 
+// Subtle per-project dark sheet ambient tints matching diegogomes.nl (Item 1 kept untouched)
+const WORK_SHEET_TINTS: Record<string, string> = {
+  "doctor-workspace": "rgb(8 12 30 / 0.995)",
+  y360: "rgb(14 11 20 / 0.995)",
+  "kcb-portal": "rgb(15 15 18 / 0.995)",
+  "ecommerce-ai": "rgb(12 19 14 / 0.995)",
+};
+
 const clamp01 = (v: number) => (v < 0 ? 0 : v > 1 ? 1 : v);
 
 // Piecewise scroll mapper with 2 breathing Hold Stops (peak Stage 2 & peak Stage 3)
@@ -68,9 +76,11 @@ export default function Version3Page() {
   const heroStageRef = useRef<HTMLDivElement | null>(null);
   const heroSilRef = useRef<HTMLDivElement | null>(null);
   const orbitWrapRef = useRef<HTMLDivElement | null>(null);
+  const heroFlatGridRef = useRef<HTMLDivElement | null>(null);
   const stage2FloorRef = useRef<HTMLDivElement | null>(null);
   const stage2Line1Ref = useRef<HTMLDivElement | null>(null);
   const stage2Line2Ref = useRef<HTMLDivElement | null>(null);
+  const stage2DotLineRef = useRef<HTMLDivElement | null>(null);
   const stage3IrisRef = useRef<HTMLDivElement | null>(null);
   const stage3RingSvgRef = useRef<SVGSVGElement | null>(null);
   const stage3RingCircleRef = useRef<SVGCircleElement | null>(null);
@@ -119,7 +129,17 @@ export default function Version3Page() {
   const { scrollToTarget, jumpToTarget } = useV3ScrollDirector({
     onChapterChange: handleChapterChange,
     onProgress: handleProgress,
+    locked: introOpen,
   });
+
+  useEffect(() => {
+    if (!introOpen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [introOpen]);
 
   useMagnetBindings(introOpen);
 
@@ -179,6 +199,9 @@ export default function Version3Page() {
         }
         if (stage2Line2Ref.current) {
           gsap.set(stage2Line2Ref.current, { autoAlpha: 0, yPercent: 110 });
+        }
+        if (stage2DotLineRef.current) {
+          gsap.set(stage2DotLineRef.current, { autoAlpha: 0, yPercent: 110 });
         }
         if (stage3TitleRef.current) {
           gsap.set(stage3TitleRef.current, {
@@ -241,16 +264,25 @@ export default function Version3Page() {
         }
 
         if (silTargets.length) {
+          // Match diegogomes.nl silNext: silhouette + OrbitCards sit cleanly in lower-right quadrant
           tl.to(
             silTargets,
             {
-              xPercent: isDesktop ? 31 : 22,
-              yPercent: 0,
-              scale: isDesktop ? 0.68 : 0.62,
+              xPercent: isDesktop ? 30 : 22,
+              yPercent: isDesktop ? 10 : 14,
+              scale: isDesktop ? 0.58 : 0.54,
               ease: "power2.inOut",
               duration: 0.19,
             },
             0.02
+          );
+        }
+
+        if (heroFlatGridRef.current) {
+          tl.to(
+            heroFlatGridRef.current,
+            { opacity: 0.35, ease: "power2.inOut", duration: 0.16 },
+            0.05
           );
         }
 
@@ -275,6 +307,13 @@ export default function Version3Page() {
             0.12
           );
         }
+        if (stage2DotLineRef.current) {
+          tl.to(
+            stage2DotLineRef.current,
+            { autoAlpha: 1, yPercent: 0, ease: "power3.out", duration: 0.12 },
+            0.12
+          );
+        }
 
         /* =========================================================
            PHASE 2 -> 3 (t: 0.25 -> 0.75): CLEAN EXIT -> IRIS WIPE -> DISCIPLINE
@@ -294,6 +333,13 @@ export default function Version3Page() {
             0.26
           );
         }
+        if (stage2DotLineRef.current) {
+          tl.to(
+            stage2DotLineRef.current,
+            { yPercent: -115, autoAlpha: 0, ease: "power2.in", duration: 0.08 },
+            0.26
+          );
+        }
         if (orbitWrapRef.current) {
           // Animate only autoAlpha (no transform) so orbitWrapRef never creates a stacking context in Stages 1-2
           tl.to(
@@ -307,6 +353,13 @@ export default function Version3Page() {
             stage2FloorRef.current,
             { autoAlpha: 0, yPercent: 16, ease: "power2.in", duration: 0.1 },
             0.27
+          );
+        }
+        if (heroFlatGridRef.current) {
+          tl.to(
+            heroFlatGridRef.current,
+            { opacity: 1, ease: "power2.out", duration: 0.12 },
+            0.28
           );
         }
 
@@ -393,12 +446,18 @@ export default function Version3Page() {
               const curX = heroStageRef.current
                 ? Number(gsap.getProperty(heroStageRef.current, "xPercent")) || 0
                 : 0;
+              const curY = heroStageRef.current
+                ? Number(gsap.getProperty(heroStageRef.current, "yPercent")) || 0
+                : 0;
               const curScale = heroStageRef.current
                 ? Number(gsap.getProperty(heroStageRef.current, "scale")) || 1
                 : 1;
 
               const headX = secW * 0.5 + (curX / 100) * stageW;
-              const headY = Math.max(secH * 0.16, secH * (1 - 0.73 * curScale));
+              const headY = Math.max(
+                secH * 0.16,
+                secH * (1 - 0.73 * curScale) + (curY / 100) * secH
+              );
               const maxR =
                 Math.hypot(
                   Math.max(headX, secW - headX),
@@ -542,11 +601,23 @@ export default function Version3Page() {
     };
   }, []);
 
-  const handleToggleSound = () => {
-    const next = !soundOn;
+  const handleToggleSound = useCallback(() => {
+    const next = !soundEngine.isEnabled();
     soundEngine.setEnabled(next);
     setSoundOn(next);
-  };
+  }, []);
+
+  const handleAutoEnableSound = useCallback(() => {
+    setSoundOn(true);
+  }, []);
+
+  const handleReplayIntro = useCallback(() => {
+    if (!soundEngine.isEnabled()) {
+      soundEngine.setEnabled(true, false);
+      setSoundOn(true);
+    }
+    setIntroOpen(true);
+  }, []);
 
   return (
     <div
@@ -562,7 +633,14 @@ export default function Version3Page() {
       {/* WebGL2 Infinite Purple Space Corridor behind Manifesto -> Services -> About -> Contact */}
       <V3AmbientStage />
 
-      {introOpen && <V3Intro onFinish={handleFinishIntro} />}
+      {introOpen && (
+        <V3Intro
+          onFinish={handleFinishIntro}
+          soundOn={soundOn}
+          onToggleSound={handleToggleSound}
+          onAutoEnableSound={handleAutoEnableSound}
+        />
+      )}
 
       <FigmaHoverOverlay />
 
@@ -572,7 +650,7 @@ export default function Version3Page() {
         soundOn={soundOn}
         lightTheme={hudLight}
         onToggleSound={handleToggleSound}
-        onReplayIntro={() => setIntroOpen(true)}
+        onReplayIntro={handleReplayIntro}
         onNavigate={(selector) => jumpToTarget(selector)}
         onHoverSound={() => soundEngine.playClick()}
       />
@@ -591,6 +669,7 @@ export default function Version3Page() {
 
           {/* Notebook graph-paper grid overlay above WebGL background */}
           <div
+            ref={heroFlatGridRef}
             className="v3-bg-grid pointer-events-none absolute inset-0 z-[1]"
             aria-hidden="true"
           />
@@ -598,13 +677,13 @@ export default function Version3Page() {
           {/* Stage 2: 3D Perspective Floor Grid receding toward horizon */}
           <div
             ref={stage2FloorRef}
-            className="v3-perspective-floor-wrap pointer-events-none invisible absolute inset-x-0 bottom-0 z-[2] h-[44%] overflow-hidden opacity-0 will-change-transform"
+            className="v3-perspective-floor-wrap pointer-events-none invisible absolute inset-x-0 bottom-0 z-[2] h-[48%] overflow-hidden opacity-0 will-change-transform"
             aria-hidden="true"
           >
             <div className="v3-perspective-floor" />
           </div>
 
-          <div className="relative mx-auto flex h-full w-full max-w-[1440px] flex-col justify-between px-5 pt-20 pb-14 sm:px-9 sm:pt-24 sm:pb-16">
+          <div className="relative mx-auto flex h-full w-full max-w-[1440px] flex-col justify-between px-5 pt-20 pb-16 sm:px-9 sm:pt-24 sm:pb-20">
             {/* Stage 1: Top-left TrueFocus discipline switcher */}
             <div ref={heroTopRef} className="relative z-30 will-change-transform">
               <TrueFocus
@@ -635,54 +714,29 @@ export default function Version3Page() {
               ref={heroTitleRef}
               className="pointer-events-none relative z-20 my-auto flex flex-col items-center justify-center mix-blend-difference will-change-transform"
             >
-              <div className="relative w-full max-w-[1120px] px-2">
-                <div className="mb-1 text-left text-sm font-bold tracking-wider text-[#E6E3EE]/65 sm:ml-2 sm:text-xl">
+              <div className="relative w-fit max-w-full px-1">
+                <div className="mb-1.5 pl-4 text-left text-sm font-black tracking-[0.04em] text-[#EDECF1]/90 sm:pl-7 sm:text-2xl">
                   I&apos;M
                 </div>
 
-                {/* Corner-bracketed giant name */}
-                <div className="relative px-3 py-1 sm:px-5">
-                  <span className="pointer-events-none absolute top-0 left-0 size-2.5 border-t border-l border-[#E6E3EE]/38" />
-                  <span className="pointer-events-none absolute top-0 right-0 size-2.5 border-t border-r border-[#E6E3EE]/38" />
-                  <span className="pointer-events-none absolute bottom-0 left-0 size-2.5 border-b border-l border-[#E6E3EE]/38" />
-                  <span className="pointer-events-none absolute right-0 bottom-0 size-2.5 border-r border-b border-[#E6E3EE]/38" />
+                {/* Full [ ] bracket-framed giant name tightly hugging typography */}
+                <div className="relative px-4 py-2 sm:px-7 sm:py-3">
+                  <span
+                    className="pointer-events-none absolute inset-y-0 left-0 w-3.5 border-y-[1.5px] border-l-[1.5px] border-[#EDECF1]/85 sm:w-5"
+                    aria-hidden="true"
+                  />
+                  <span
+                    className="pointer-events-none absolute inset-y-0 right-0 w-3.5 border-y-[1.5px] border-r-[1.5px] border-[#EDECF1]/85 sm:w-5"
+                    aria-hidden="true"
+                  />
 
-                  <h1 className="text-center text-[clamp(3rem,10.2vw,8.8rem)] leading-[0.88] font-black tracking-[-0.04em] text-[#E6E3EE]/72 uppercase [text-shadow:0_0_28px_rgba(237,236,241,0.22)]">
+                  <h1 className="text-center text-[clamp(2.35rem,10.6vw,9.8rem)] leading-[0.86] font-black tracking-[-0.04em] whitespace-nowrap text-[#EDECF1] uppercase [text-shadow:0_0_28px_rgba(237,236,241,0.22)]">
                     THANH VINH
                   </h1>
                 </div>
 
-                <div className="v3-mono mt-2.5 text-[10px] tracking-[0.2em] text-[#E6E3EE]/60 sm:ml-2">
+                <div className="v3-mono mt-2.5 pl-1 text-[10px] tracking-[0.2em] text-[#EDECF1]/75 sm:text-[11px]">
                   <DecryptedText text="[ 01 / CREATIVE FRONTEND & AI ENGINEER ]" />
-                </div>
-              </div>
-            </div>
-
-            {/* Stage 2: Giant 2-Line Masked Editorial Identity Headline (inverts over white silhouette) */}
-            <div
-              className="pointer-events-none absolute inset-0 z-20 flex flex-col justify-center px-5 mix-blend-difference sm:px-9"
-              aria-hidden="true"
-            >
-              <div className="w-full -translate-y-4 sm:-translate-y-6">
-                <div className="overflow-hidden pb-1">
-                  <div
-                    ref={stage2Line1Ref}
-                    className="invisible text-left text-[clamp(3.6rem,13.6vw,13.2rem)] leading-[0.86] font-black tracking-[-0.045em] text-white uppercase opacity-0 will-change-transform"
-                  >
-                    NEXT GEN
-                  </div>
-                </div>
-                <div className="mt-1 overflow-hidden pb-1 pl-[8vw] sm:pl-[11vw]">
-                  <div
-                    ref={stage2Line2Ref}
-                    className="invisible text-left text-[clamp(3.6rem,13.6vw,13.2rem)] leading-[0.86] font-black tracking-[-0.045em] text-white uppercase opacity-0 will-change-transform"
-                  >
-                    FRONTEND
-                    <span
-                      className="ml-2 inline-block size-[0.14em] bg-[#B4A1FB] align-baseline"
-                      aria-hidden="true"
-                    />
-                  </div>
                 </div>
               </div>
             </div>
@@ -732,6 +786,56 @@ export default function Version3Page() {
                   </button>
                 </div>
               </div>
+          </div>
+
+          {/* =====================================================
+              STAGE 02: Full-Viewport Giant Editorial Headline (5vw / 16vw staggered, exact diegogomes.nl placement)
+             ===================================================== */}
+          <div
+            className="pointer-events-none absolute inset-0 z-20 mix-blend-difference"
+            aria-hidden="true"
+          >
+            <div className="absolute inset-x-0 top-[29%] sm:top-[27%]">
+              <div className="overflow-hidden pl-[6vw] pb-1 sm:pl-[5vw]">
+                <div
+                  ref={stage2Line1Ref}
+                  className="invisible text-left text-[clamp(2.85rem,11.4vw,11.6rem)] leading-[0.84] font-black tracking-[-0.03em] whitespace-nowrap text-white uppercase opacity-0 will-change-transform"
+                >
+                  NEXT GEN
+                </div>
+              </div>
+              <div className="mt-1 overflow-hidden pl-[6vw] pb-1 sm:mt-0 sm:pl-[16vw]">
+                <div
+                  ref={stage2Line2Ref}
+                  className="invisible text-left text-[clamp(2.85rem,11.4vw,11.6rem)] leading-[0.84] font-black tracking-[-0.03em] whitespace-nowrap text-white uppercase opacity-0 will-change-transform"
+                >
+                  FRONTEND
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Non-blended twin layer so the #B4A1FB lavender square period stays true lavender over both dark bg & white silhouette */}
+          <div
+            className="pointer-events-none absolute inset-0 z-[21]"
+            aria-hidden="true"
+          >
+            <div className="absolute inset-x-0 top-[29%] sm:top-[27%]">
+              <div className="invisible pl-[6vw] pb-1 sm:pl-[5vw]">
+                <div className="text-left text-[clamp(2.85rem,11.4vw,11.6rem)] leading-[0.84] font-black tracking-[-0.03em] whitespace-nowrap uppercase">
+                  NEXT GEN
+                </div>
+              </div>
+              <div className="mt-1 overflow-hidden pl-[6vw] pb-1 sm:mt-0 sm:pl-[16vw]">
+                <div
+                  ref={stage2DotLineRef}
+                  className="invisible text-left text-[clamp(2.85rem,11.4vw,11.6rem)] leading-[0.84] font-black tracking-[-0.03em] whitespace-nowrap uppercase opacity-0 will-change-transform"
+                >
+                  <span className="invisible">FRONTEND</span>
+                  <span className="ml-[0.06em] inline-block size-[0.15em] bg-[#B4A1FB] align-baseline" />
+                </div>
+              </div>
+            </div>
           </div>
 
           {/* =====================================================
@@ -896,10 +1000,16 @@ export default function Version3Page() {
                     />
                     <div
                       data-work-sheet=""
-                      style={{ zIndex: 10 + idx }}
+                      style={{
+                        zIndex: 10 + idx,
+                        backgroundColor:
+                          idx > 0
+                            ? WORK_SHEET_TINTS[project.slug] ?? "#040306"
+                            : undefined,
+                      }}
                       className={`relative w-full bg-[#040306] lg:sticky lg:top-0 ${
                         idx > 0
-                          ? "border-t border-[#EDECF1]/12 lg:shadow-[0_-32px_90px_rgba(4,3,6,0.92)]"
+                          ? "border-t border-[#EDECF1]/16 lg:shadow-[0_-32px_90px_rgba(4,3,6,0.92)]"
                           : ""
                       }`}
                     >

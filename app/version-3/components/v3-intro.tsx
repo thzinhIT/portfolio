@@ -20,6 +20,7 @@ interface V3IntroProps {
   soundOn?: boolean;
   onToggleSound?: () => void;
   onAutoEnableSound?: () => void;
+  warmStart?: boolean;
 }
 
 const FILM_DURATION_SEC = 18.0;
@@ -60,9 +61,10 @@ function formatFilmTimecode(seconds: number): string {
 
 export function V3Intro({
   onFinish,
-  soundOn = false,
+  soundOn = true,
   onToggleSound,
   onAutoEnableSound,
+  warmStart = false,
 }: V3IntroProps) {
   const [isLight, setIsLight] = useState(false);
   const [chapter, setChapter] = useState({ num: "01", name: "HELLO" });
@@ -131,10 +133,15 @@ export function V3Intro({
   const tlRef = useRef<gsap.core.Timeline | null>(null);
   const finishedRef = useRef(false);
   const onFinishRef = useRef(onFinish);
+  const warmStartRef = useRef(warmStart);
 
   useEffect(() => {
     onFinishRef.current = onFinish;
   }, [onFinish]);
+
+  useEffect(() => {
+    warmStartRef.current = warmStart;
+  }, [warmStart]);
 
   const finishWithFade = useCallback((fast = false) => {
     if (finishedRef.current) return;
@@ -157,26 +164,27 @@ export function V3Intro({
     });
   }, []);
 
-  // Attempt browser-permitted auto-unmute on mount (just like diegogomes.nl)
+  // Always default intro audio to ON on mount (and resume cleanly on first gesture if browser suspends autoplay)
   useEffect(() => {
-    let active = true;
-    if (soundEngine.isEnabled()) {
+    if (!soundEngine.isEnabled()) {
+      soundEngine.setEnabled(true, false);
+    }
+    onAutoEnableSound?.();
+    soundEngine.startIntroBed();
+    if (!warmStartRef.current) {
       soundEngine.playIntroBeat(1);
-      return () => {
-        soundEngine.stopIntroBed();
-      };
     }
 
-    void soundEngine.tryAutoEnable().then((unlocked) => {
-      if (!active || !unlocked || finishedRef.current) return;
-      onAutoEnableSound?.();
-      if ((tlRef.current?.time() ?? 0) < 0.7) {
+    const unsubscribeUnlock = soundEngine.onContextUnlocked(() => {
+      if (finishedRef.current || !soundEngine.isEnabled()) return;
+      soundEngine.startIntroBed();
+      if (!warmStartRef.current && (tlRef.current?.time() ?? 0) < 0.7) {
         soundEngine.playIntroBeat(1);
       }
     });
 
     return () => {
-      active = false;
+      unsubscribeUnlock();
       soundEngine.stopIntroBed();
     };
   }, [onAutoEnableSound]);
@@ -194,9 +202,17 @@ export function V3Intro({
     };
   }, [soundOn]);
 
-  // Keyboard skip (Escape / Space / Enter)
+  // Keyboard skip (Escape / Space / Enter), preserving native Space/Enter on Sound toggle
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      const target = e.target as HTMLElement | null;
+      if (
+        (e.key === " " || e.key === "Enter") &&
+        target?.closest("[data-sound-toggle]")
+      ) {
+        return;
+      }
       if (e.key === "Escape" || e.key === " " || e.key === "Enter") {
         e.preventDefault();
         soundEngine.playClick();
@@ -247,10 +263,22 @@ export function V3Intro({
       }
 
       // Initial deterministic states across all 8 chapters
-      gsap.set(beat1Ref.current, { autoAlpha: 1 });
-      gsap.set(beat1BoxRef.current, { scale: 0.72, autoAlpha: 0 });
-      gsap.set(beat1GuidesHRef.current, { scaleX: 0 });
-      gsap.set(beat1GuidesVRef.current, { scaleY: 0 });
+      if (warmStartRef.current) {
+        dimsCounter.w = 184;
+        dimsCounter.h = 120;
+        if (dimsRef.current) {
+          dimsRef.current.textContent = "W 184 × H 120";
+        }
+        gsap.set(beat1Ref.current, { autoAlpha: 1 });
+        gsap.set(beat1BoxRef.current, { scale: 1, autoAlpha: 1 });
+        gsap.set(beat1GuidesHRef.current, { scaleX: 1 });
+        gsap.set(beat1GuidesVRef.current, { scaleY: 1 });
+      } else {
+        gsap.set(beat1Ref.current, { autoAlpha: 1 });
+        gsap.set(beat1BoxRef.current, { scale: 0.72, autoAlpha: 0 });
+        gsap.set(beat1GuidesHRef.current, { scaleX: 0 });
+        gsap.set(beat1GuidesVRef.current, { scaleY: 0 });
+      }
 
       gsap.set(beat2Ref.current, { autoAlpha: 0 });
       gsap.set(beat2CharsRef.current.filter(Boolean), { yPercent: 112 });
@@ -774,6 +802,10 @@ export function V3Intro({
         )
         // Final hold before seamless Hero reveal
         .to({}, { duration: 0.62 }, 17.38);
+
+      if (warmStartRef.current) {
+        tl.seek(0.52, false);
+      }
     }, rootRef);
 
     return () => {
@@ -852,7 +884,7 @@ export function V3Intro({
          ===================================================== */}
       <div
         ref={beat2Ref}
-        className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center px-6"
+        className="invisible pointer-events-none absolute inset-0 z-10 flex items-center justify-center px-6 opacity-0"
         aria-hidden="true"
       >
         <div className="v3-intro-guide-h top-[34%]" />
@@ -899,7 +931,7 @@ export function V3Intro({
          ===================================================== */}
       <div
         ref={darkStageRef}
-        className={`pointer-events-none absolute inset-0 z-10 ${
+        className={`invisible pointer-events-none absolute inset-0 z-10 opacity-0 ${
           glitchActive ? "v3-intro-glitch-active" : ""
         }`}
         aria-hidden="true"
@@ -1036,7 +1068,7 @@ export function V3Intro({
          ===================================================== */}
       <div
         ref={beat6Ref}
-        className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center"
+        className="invisible pointer-events-none absolute inset-0 z-10 flex items-center justify-center opacity-0"
         aria-hidden="true"
       >
         <div
@@ -1075,7 +1107,7 @@ export function V3Intro({
          ===================================================== */}
       <div
         ref={beat7Ref}
-        className="pointer-events-none absolute inset-0 z-10 overflow-hidden bg-[#040306]"
+        className="invisible pointer-events-none absolute inset-0 z-10 overflow-hidden bg-[#040306] opacity-0"
         aria-hidden="true"
       >
         <div
@@ -1104,7 +1136,7 @@ export function V3Intro({
          ===================================================== */}
       <div
         ref={beat8Ref}
-        className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center px-6"
+        className="invisible pointer-events-none absolute inset-0 z-10 flex items-center justify-center px-6 opacity-0"
         aria-hidden="true"
       >
         <div className="relative flex flex-col items-center justify-center text-center">
@@ -1128,7 +1160,7 @@ export function V3Intro({
          ===================================================== */}
       <div
         ref={beat9Ref}
-        className={`pointer-events-none absolute inset-0 z-10 flex flex-col justify-between px-6 py-24 sm:px-14 sm:py-28 ${
+        className={`invisible pointer-events-none absolute inset-0 z-10 flex flex-col justify-between px-6 py-24 opacity-0 sm:px-14 sm:py-28 ${
           ripGlitchActive ? "v3-intro-glitch-active" : ""
         }`}
         aria-hidden="true"
@@ -1210,7 +1242,7 @@ export function V3Intro({
          ===================================================== */}
       <div
         ref={beat11Ref}
-        className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center px-6"
+        className="invisible pointer-events-none absolute inset-0 z-10 flex items-center justify-center px-6 opacity-0"
         aria-hidden="true"
       >
         <div className="flex flex-col items-center text-center">
@@ -1249,7 +1281,7 @@ export function V3Intro({
          ===================================================== */}
       <div
         ref={beat12Ref}
-        className="pointer-events-none absolute inset-0 z-10 flex flex-col items-center justify-between px-6 py-20 sm:px-12 sm:py-24"
+        className="invisible pointer-events-none absolute inset-0 z-10 flex flex-col items-center justify-between px-6 py-20 opacity-0 sm:px-12 sm:py-24"
         aria-hidden="true"
       >
         <div className="z-30 flex flex-col items-center gap-1 text-center">
@@ -1391,7 +1423,7 @@ export function V3Intro({
          ===================================================== */}
       <div
         ref={beat13aRef}
-        className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center px-6"
+        className="invisible pointer-events-none absolute inset-0 z-10 flex items-center justify-center px-6 opacity-0"
         aria-hidden="true"
       >
         <div className="text-center text-[clamp(3.2rem,11.6vw,10.8rem)] leading-[0.86] font-black tracking-[-0.045em] whitespace-nowrap text-[#EDECF1] uppercase will-change-transform">
@@ -1401,7 +1433,7 @@ export function V3Intro({
 
       <div
         ref={beat13bRef}
-        className="pointer-events-none absolute inset-0 z-10 flex flex-col items-center justify-center px-6"
+        className="invisible pointer-events-none absolute inset-0 z-10 flex flex-col items-center justify-center px-6 opacity-0"
         aria-hidden="true"
       >
         <div className="v3-mono mb-4 text-[11px] tracking-[0.26em] text-[#A4A2A9] uppercase">
@@ -1423,7 +1455,7 @@ export function V3Intro({
          ===================================================== */}
       <div
         ref={beat14aRef}
-        className="pointer-events-none absolute inset-0 z-10 flex flex-col justify-center px-6 sm:px-14"
+        className="invisible pointer-events-none absolute inset-0 z-10 flex flex-col justify-center px-6 opacity-0 sm:px-14"
         aria-hidden="true"
       >
         <div className="mx-auto w-full max-w-[1320px]">
@@ -1450,7 +1482,7 @@ export function V3Intro({
 
       <div
         ref={beat14bRef}
-        className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center px-6"
+        className="invisible pointer-events-none absolute inset-0 z-10 flex items-center justify-center px-6 opacity-0"
         aria-hidden="true"
       >
         <div
@@ -1506,6 +1538,7 @@ export function V3Intro({
             {onToggleSound && (
               <button
                 type="button"
+                data-sound-toggle=""
                 onClick={onToggleSound}
                 aria-pressed={soundOn}
                 className={`inline-flex items-center gap-2 border px-3 py-1.5 backdrop-blur-sm transition ${
@@ -1543,6 +1576,7 @@ export function V3Intro({
 
             <button
               type="button"
+              data-v3-intro-skip=""
               onClick={() => {
                 soundEngine.playClick();
                 finishWithFade(true);

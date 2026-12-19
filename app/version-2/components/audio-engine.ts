@@ -16,6 +16,8 @@ class SoundEngine {
   private introBedOscs: OscillatorNode[] = [];
 
   private enabled = false;
+  private detachUnlockListeners: (() => void) | null = null;
+  private unlockListeners = new Set<() => void>();
 
   private buildReverbImpulse(ctx: AudioContext, seconds = 1.6): AudioBuffer {
     const length = Math.floor(ctx.sampleRate * seconds);
@@ -156,6 +158,71 @@ class SoundEngine {
     return false;
   }
 
+  private disarmGestureUnlock() {
+    if (this.detachUnlockListeners) {
+      this.detachUnlockListeners();
+      this.detachUnlockListeners = null;
+    }
+  }
+
+  private armGestureUnlock() {
+    if (
+      this.detachUnlockListeners ||
+      typeof window === "undefined" ||
+      typeof window.addEventListener !== "function"
+    ) {
+      return;
+    }
+
+    const onGesture = (event: Event) => {
+      if (!this.enabled) {
+        this.disarmGestureUnlock();
+        return;
+      }
+
+      const target = event.target as HTMLElement | null;
+      if (target?.closest?.("[data-sound-toggle]")) {
+        return;
+      }
+
+      const ctx = this.ensureContext();
+      if (!ctx) return;
+
+      void ctx
+        .resume()
+        .then(() => {
+          if (!this.enabled || ctx.state !== "running") return;
+          this.disarmGestureUnlock();
+          this.startAmbient();
+          if (this.masterGain) {
+            const now = ctx.currentTime;
+            this.masterGain.gain.cancelScheduledValues(now);
+            this.masterGain.gain.setTargetAtTime(0.92, now, 0.06);
+          }
+          this.unlockListeners.forEach((cb) => cb());
+        })
+        .catch(() => {});
+    };
+
+    const events = ["pointerdown", "touchstart", "keydown", "click"] as const;
+    events.forEach((evt) =>
+      window.addEventListener(evt, onGesture, { capture: true, passive: true })
+    );
+
+    this.detachUnlockListeners = () => {
+      events.forEach((evt) =>
+        window.removeEventListener(evt, onGesture, { capture: true })
+      );
+    };
+  }
+
+  public onContextUnlocked(callback: () => void): () => void {
+    this.unlockListeners.add(callback);
+    return () => {
+      this.unlockListeners.delete(callback);
+    };
+  }
+
   public setEnabled(next: boolean, playConfirmChime = true) {
     this.enabled = next;
     const ctx = this.ensureContext();
@@ -170,10 +237,16 @@ class SoundEngine {
         now
       );
       this.masterGain.gain.linearRampToValueAtTime(0.92, now + 0.18);
+      if (ctx.state !== "running") {
+        this.armGestureUnlock();
+      } else {
+        this.disarmGestureUnlock();
+      }
       if (playConfirmChime) {
         this.playZoneChime();
       }
     } else {
+      this.disarmGestureUnlock();
       this.stopIntroBed();
       this.masterGain.gain.cancelScheduledValues(now);
       this.masterGain.gain.linearRampToValueAtTime(0, now + 0.18);

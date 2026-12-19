@@ -272,6 +272,7 @@ export function V3Hud({
 
               <button
                 type="button"
+                data-sound-toggle=""
                 onClick={onToggleSound}
                 aria-pressed={soundOn}
                 aria-label={

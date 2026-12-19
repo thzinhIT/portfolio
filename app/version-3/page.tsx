@@ -1,7 +1,14 @@
 "use client";
 
 import Image from "next/image";
-import { Fragment, useCallback, useEffect, useRef, useState } from "react";
+import {
+  Fragment,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { soundEngine } from "@/app/version-2/components/audio-engine";
@@ -31,6 +38,14 @@ import {
   isCaseStudySlug,
   parseCaseSlugFromSearch,
 } from "./data/v3-case-studies";
+import {
+  V3_INTRO_SEEN_KEY,
+  clearBootGatePendingClass,
+  resetBootGateWindowState,
+  runV3IntroPreload,
+  shouldShowIntroOnBoot,
+  syncBootGateDomProgress,
+} from "./lib/v3-boot-preloader";
 
 gsap.registerPlugin(ScrollTrigger);
 
@@ -79,7 +94,9 @@ export default function Version3Page() {
   const [activeChapter, setActiveChapter] = useState<V3Chapter>(V3_CHAPTERS[0]);
   const [scrollProgress, setScrollProgress] = useState(0);
   const [soundOn, setSoundOn] = useState(false);
+  const [introBooting, setIntroBooting] = useState(false);
   const [introOpen, setIntroOpen] = useState(false);
+  const [introWarmStart, setIntroWarmStart] = useState(false);
   const [activeSlug, setActiveSlug] = useState<string | null>(null);
   const [heroHudLight, setHeroHudLight] = useState(false);
   const [manifestoHudLight, setManifestoHudLight] = useState(false);
@@ -106,28 +123,166 @@ export default function Version3Page() {
   const stage3TitleRef = useRef<HTMLDivElement | null>(null);
   const workCurtainRef = useRef<HTMLDivElement | null>(null);
   const workStackRef = useRef<HTMLDivElement | null>(null);
+  const bootSkipHadFocusRef = useRef(false);
 
-  // On mount, sync sound preference & ?case=<slug> from URL; show intro once per session if no direct case study is open
+  // Ensure SPA client-side entries into /version-3 activate #v3-boot-gate before first paint
+  useLayoutEffect(() => {
+    const bootWin = window as Window & {
+      __v3IntroSkippedEarly?: boolean;
+      __v3BootTimedOut?: boolean;
+    };
+    const root = document.documentElement;
+    if (root.classList.contains("v3-intro-pending")) return;
+    if (bootWin.__v3IntroSkippedEarly || bootWin.__v3BootTimedOut) return;
+
+    let introSeen = false;
+    try {
+      introSeen = sessionStorage.getItem(V3_INTRO_SEEN_KEY) === "1";
+    } catch {
+      introSeen = false;
+    }
+
+    const reducedMotion = window.matchMedia(
+      "(prefers-reduced-motion: reduce)"
+    ).matches;
+
+    if (
+      shouldShowIntroOnBoot({
+        search: window.location.search,
+        hash: window.location.hash,
+        reducedMotion,
+        introSeen,
+      })
+    ) {
+      resetBootGateWindowState();
+      root.classList.add("v3-intro-pending");
+    }
+  }, []);
+
+  // Coordinate pre-paint #v3-boot-gate loader -> critical asset/font preload -> seamless Beat 1 V3Intro handoff
   useEffect(() => {
-    const raf = requestAnimationFrame(() => {
-      setSoundOn(soundEngine.isEnabled());
+    let cancelled = false;
+
+    const bootWin = window as Window & {
+      __v3BootHydrated?: boolean;
+      __v3IntroSkippedEarly?: boolean;
+      __v3BootTimedOut?: boolean;
+    };
+    const root = document.documentElement;
+    root.classList.add("v3-booted");
+    bootWin.__v3BootHydrated = true;
+
+    const bootRaf = requestAnimationFrame(() => {
+      if (cancelled) return;
 
       const initialCase = parseCaseSlugFromSearch(window.location.search);
       if (initialCase) {
+        clearBootGatePendingClass();
+        setSoundOn(soundEngine.isEnabled());
         setActiveSlug(initialCase);
         return;
       }
 
-      try {
-        if (!sessionStorage.getItem("v3_intro_seen")) {
-          setIntroOpen(true);
-        }
-      } catch {
-        // ignore storage errors
+      if (bootWin.__v3IntroSkippedEarly || bootWin.__v3BootTimedOut) {
+        clearBootGatePendingClass();
+        setSoundOn(soundEngine.isEnabled());
+        return;
       }
+
+      let introSeen = false;
+      try {
+        introSeen = sessionStorage.getItem(V3_INTRO_SEEN_KEY) === "1";
+      } catch {
+        introSeen = false;
+      }
+
+      const reducedMotion = window.matchMedia(
+        "(prefers-reduced-motion: reduce)"
+      ).matches;
+
+      const shouldShow =
+        root.classList.contains("v3-intro-pending") ||
+        shouldShowIntroOnBoot({
+          search: window.location.search,
+          hash: window.location.hash,
+          reducedMotion,
+          introSeen,
+        });
+
+      if (!shouldShow) {
+        clearBootGatePendingClass();
+        setSoundOn(soundEngine.isEnabled());
+        return;
+      }
+
+      root.classList.add("v3-intro-pending");
+      setIntroBooting(true);
+
+      void runV3IntroPreload({
+        onProgress: syncBootGateDomProgress,
+        isCancelled: () => cancelled,
+      }).then((result) => {
+        if (cancelled) return;
+
+        if (result.skipped) {
+          setIntroBooting(false);
+          clearBootGatePendingClass();
+          setSoundOn(soundEngine.isEnabled());
+          requestAnimationFrame(() => ScrollTrigger.refresh());
+          return;
+        }
+
+        const activeEl = document.activeElement as HTMLElement | null;
+        bootSkipHadFocusRef.current = Boolean(
+          activeEl?.closest?.("[data-v3-boot-skip]")
+        );
+
+        if (!soundEngine.isEnabled()) {
+          soundEngine.setEnabled(true, false);
+        }
+        setSoundOn(true);
+        setIntroWarmStart(true);
+        setIntroOpen(true);
+        setIntroBooting(false);
+      });
     });
-    return () => cancelAnimationFrame(raf);
+
+    return () => {
+      cancelled = true;
+      cancelAnimationFrame(bootRaf);
+      window.setTimeout(() => {
+        if (!document.getElementById("v3-boot-gate")) {
+          clearBootGatePendingClass();
+          resetBootGateWindowState();
+        }
+      }, 0);
+    };
   }, []);
+
+  // Crossfade #v3-boot-gate out ONLY after <V3Intro warmStart /> has committed to the DOM underneath
+  useEffect(() => {
+    if (!introOpen || !introWarmStart) return;
+    const root = document.documentElement;
+    if (!root.classList.contains("v3-intro-pending")) return;
+
+    root.classList.add("v3-boot-handoff");
+
+    if (bootSkipHadFocusRef.current) {
+      bootSkipHadFocusRef.current = false;
+      const introSkipBtn = document.querySelector<HTMLButtonElement>(
+        "[data-v3-intro-skip]"
+      );
+      introSkipBtn?.focus({ preventScroll: true });
+    }
+
+    const timer = window.setTimeout(() => {
+      clearBootGatePendingClass();
+    }, 160);
+
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [introOpen, introWarmStart]);
 
   const handleSelectCase = useCallback((slug: string | null) => {
     const normalized = slug && isCaseStudySlug(slug) ? slug : null;
@@ -153,12 +308,17 @@ export default function Version3Page() {
   );
 
   const handleFinishIntro = useCallback(() => {
+    clearBootGatePendingClass();
     setIntroOpen(false);
+    setIntroWarmStart(false);
     try {
-      sessionStorage.setItem("v3_intro_seen", "1");
+      sessionStorage.setItem(V3_INTRO_SEEN_KEY, "1");
     } catch {
       // ignore
     }
+    requestAnimationFrame(() => {
+      ScrollTrigger.refresh();
+    });
   }, []);
 
   const handleChapterChange = useCallback((ch: V3Chapter) => {
@@ -172,7 +332,7 @@ export default function Version3Page() {
   const { scrollToTarget, jumpToTarget } = useV3ScrollDirector({
     onChapterChange: handleChapterChange,
     onProgress: handleProgress,
-    locked: introOpen || Boolean(activeSlug),
+    locked: introBooting || introOpen || Boolean(activeSlug),
   });
 
   useEffect(() => {
@@ -655,10 +815,12 @@ export default function Version3Page() {
   }, []);
 
   const handleReplayIntro = useCallback(() => {
+    clearBootGatePendingClass();
     if (!soundEngine.isEnabled()) {
       soundEngine.setEnabled(true, false);
       setSoundOn(true);
     }
+    setIntroWarmStart(false);
     setIntroOpen(true);
   }, []);
 
@@ -680,6 +842,7 @@ export default function Version3Page() {
         <V3Intro
           onFinish={handleFinishIntro}
           soundOn={soundOn}
+          warmStart={introWarmStart}
           onToggleSound={handleToggleSound}
           onAutoEnableSound={handleAutoEnableSound}
         />
@@ -687,18 +850,23 @@ export default function Version3Page() {
 
       <FigmaHoverOverlay />
 
-      <V3Hud
-        activeChapter={activeChapter}
-        scrollProgress={scrollProgress}
-        soundOn={soundOn}
-        lightTheme={hudLight}
-        onToggleSound={handleToggleSound}
-        onReplayIntro={handleReplayIntro}
-        onNavigate={(selector) => jumpToTarget(selector)}
-        onHoverSound={() => soundEngine.playClick()}
-      />
+      <div inert={introBooting || introOpen || undefined}>
+        <V3Hud
+          activeChapter={activeChapter}
+          scrollProgress={scrollProgress}
+          soundOn={soundOn}
+          lightTheme={hudLight}
+          onToggleSound={handleToggleSound}
+          onReplayIntro={handleReplayIntro}
+          onNavigate={(selector) => jumpToTarget(selector)}
+          onHoverSound={() => soundEngine.playClick()}
+        />
+      </div>
 
-      <main className="relative z-10">
+      <main
+        className="relative z-10"
+        inert={introBooting || introOpen || undefined}
+      >
         {/* =====================================================
             01 · IDENTITY HERO (Three.js WebGL + Silhouette + OrbitCards + TrueFocus)
            ===================================================== */}

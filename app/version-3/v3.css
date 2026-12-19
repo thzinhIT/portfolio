@@ -11,6 +11,10 @@
 }
 
 /* Let Lenis own smooth scrolling while /version-3 is active */
+html:has(.v3-root) {
+  scrollbar-gutter: stable;
+}
+
 html.lenis,
 html.lenis body {
   height: auto;
@@ -3239,6 +3243,60 @@ html.lenis body {
   background: var(--v3-canvas);
   transform: scaleY(0);
   will-change: transform;
+}
+
+/* =====================================================================
+   Pre-Paint Boot Gate (Frame-0 Figma loader -> Beat 1 handoff)
+   ===================================================================== */
+.v3-boot-gate {
+  display: none;
+}
+
+html.v3-intro-pending body {
+  overflow: hidden;
+}
+
+html.v3-intro-pending .v3-boot-gate {
+  display: flex;
+  position: fixed;
+  inset: 0;
+  z-index: 130;
+  overflow: hidden;
+  isolation: isolate;
+  background-color: var(--v3-void);
+  color: var(--v3-canvas);
+  -webkit-user-select: none;
+  user-select: none;
+  opacity: 1;
+  transition: opacity 0.14s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+html.v3-intro-pending.v3-boot-handoff .v3-boot-gate,
+html.v3-intro-pending.v3-boot-handoff .v3-boot-gate * {
+  opacity: 0;
+  pointer-events: none !important;
+}
+
+.v3-intro-film.is-light :is(a, button, input, [tabindex]):focus-visible {
+  outline-color: #5b3fe8;
+}
+
+@media (hover: none), (pointer: coarse) {
+  [data-v3-boot-skip],
+  [data-v3-intro-skip],
+  .v3-intro-film [data-sound-toggle] {
+    position: relative;
+  }
+
+  [data-v3-boot-skip]::after,
+  [data-v3-intro-skip]::after,
+  .v3-intro-film [data-sound-toggle]::after {
+    content: "";
+    position: absolute;
+    inset: -8px -4px;
+    min-height: 44px;
+    min-width: 44px;
+  }
 }
 
 /* =====================================================================

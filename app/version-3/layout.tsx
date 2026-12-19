@@ -1,7 +1,11 @@
 import type { Metadata } from "next";
 import { JetBrains_Mono } from "next/font/google";
 import localFont from "next/font/local";
+import { V3BootGate } from "./components/v3-boot-gate";
+import { buildV3PrePaintBootScript } from "./lib/v3-boot-preloader";
 import "./v3.css";
+
+const V3_PRE_PAINT_BOOT_SCRIPT = buildV3PrePaintBootScript();
 
 const satoshi = localFont({
   src: [
@@ -37,6 +41,7 @@ export default function Version3Layout({
     <div
       className={`${satoshi.variable} ${jetbrainsMono.variable} v3-root min-h-screen bg-[#040306] text-[#EDECF1] antialiased selection:bg-[#B4A1FB] selection:text-[#040306]`}
     >
+      <V3BootGate scriptContent={V3_PRE_PAINT_BOOT_SCRIPT} />
       {children}
     </div>
   );

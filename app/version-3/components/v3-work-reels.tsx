@@ -1,12 +1,29 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import {
+  type PointerEvent as ReactPointerEvent,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import gsap from "gsap";
 import type { CaseStudy } from "@/app/version-2/data/v2-portfolio";
+import { usePrefersReducedMotion } from "./case-detail/case-motion-hooks";
+import {
+  createDwBrandMarkModel,
+  DW_STATIC_MARK_PATHS,
+  DW_WORDMARK_PATHS,
+  DW_WORDMARK_TRANSFORM,
+} from "./dw-brand-geometry";
 
-interface V3WorkReelProps {
+export interface V3WorkReelProps {
   project: CaseStudy;
   hovered: boolean;
   tintColor: string;
+  variant?: "card" | "hero";
+  diving?: boolean;
 }
 
 /**
@@ -19,6 +36,10 @@ function useInView(ref: React.RefObject<HTMLDivElement | null>) {
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
+    if (typeof IntersectionObserver === "undefined") {
+      const raf = window.requestAnimationFrame(() => setInView(true));
+      return () => window.cancelAnimationFrame(raf);
+    }
     const io = new IntersectionObserver(
       (entries) => {
         setInView(Boolean(entries[0]?.isIntersecting));
@@ -33,570 +54,1521 @@ function useInView(ref: React.RefObject<HTMLDivElement | null>) {
 }
 
 /* =====================================================================
-   ITEM 02 — Doctor Workspace (mirrors diegogomes.nl Earbuds Restore reel)
-   4-phase looping Brand & System Reel:
-   0: Blueprint Construction -> 1: Solid Clinical Blue Lockup ->
-   2: 4-Col Sliding Swatches -> 3: Editorial Typeface Specimen
+   ITEM 02 — Doctor Workspace (mirrors diegogomes.nl Earbuds Restore reel--er)
+   14.8s continuous GSAP Brand & System Reel:
+   Logo mark -> Construction -> Logo mark flash -> Full Lockup pen draw ->
+   4-Col Colour wipe -> Satoshi Typeface wipe -> Seamless Clean Blue loop
    ===================================================================== */
 const DW_SWATCHES = [
-  { name: "Clinical White", hex: "#F6F4F1", bg: "#F6F4F1", light: true },
-  { name: "Night Void", hex: "#040306", bg: "#040306", light: false },
-  { name: "Console Slate", hex: "#0E1525", bg: "#0E1525", light: false },
-  { name: "Clean Blue", hex: "#2A4FFB", bg: "#2A4FFB", light: false },
+  { name: "Clinical White", hex: "#F6F4F1", light: true },
+  { name: "Night Void", hex: "#040306", light: false },
+  { name: "Console Slate", hex: "#0E1525", light: false },
+  { name: "Clean Blue", hex: "#2A4FFB", light: false },
 ] as const;
 
-const DW_STAGE_LABELS = [
-  "Doctor Workspace / Construction",
-  "Doctor Workspace / Brand Lockup",
-  "Doctor Workspace / Colour System",
-  "Doctor Workspace / Typeface",
-] as const;
-
-function DoctorWorkspaceReel({ hovered }: { hovered: boolean }) {
+function DoctorWorkspaceReel({
+  hovered,
+  variant = "card",
+  diving = false,
+}: {
+  hovered: boolean;
+  variant?: "card" | "hero";
+  diving?: boolean;
+}) {
   const rootRef = useRef<HTMLDivElement | null>(null);
+  const camRef = useRef<HTMLDivElement | null>(null);
+  const fieldRef = useRef<HTMLDivElement | null>(null);
+  const gridRef = useRef<HTMLDivElement | null>(null);
+  const viewRef = useRef<SVGGElement | null>(null);
+  const lockupRef = useRef<SVGGElement | null>(null);
+  const markRef = useRef<SVGGElement | null>(null);
+  const outlineRef = useRef<SVGPathElement | null>(null);
+  const anchorsGroupRef = useRef<SVGGElement | null>(null);
+  const penRef = useRef<SVGPathElement | null>(null);
+  const typeRef = useRef<HTMLDivElement | null>(null);
+  const labelRef = useRef<HTMLSpanElement | null>(null);
+
+  const tlRef = useRef<gsap.core.Timeline | null>(null);
+  const entranceTweenRef = useRef<gsap.core.Tween | null>(null);
+  const quickRotYRef = useRef<gsap.QuickToFunc | null>(null);
+  const quickRotXRef = useRef<gsap.QuickToFunc | null>(null);
+
   const inView = useInView(rootRef);
-  const [phase, setPhase] = useState(0);
+  const reducedMotion = usePrefersReducedMotion();
+  const anchors = useMemo(() => createDwBrandMarkModel().anchors, []);
 
   useEffect(() => {
-    if (!inView) return;
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const rootEl = rootRef.current;
+    const camEl = camRef.current;
+    const fieldEl = fieldRef.current;
+    const gridEl = gridRef.current;
+    const viewEl = viewRef.current;
+    const lockupEl = lockupRef.current;
+    const markEl = markRef.current;
+    const outlineEl = outlineRef.current;
+    const anchorsGroupEl = anchorsGroupRef.current;
+    const penEl = penRef.current;
+    const typeEl = typeRef.current;
+    const labelEl = labelRef.current;
 
-    const intervalMs = hovered ? 1950 : 2800;
-    const id = window.setInterval(() => {
-      setPhase((prev) => (prev + 1) % 4);
-    }, intervalMs);
-    return () => window.clearInterval(id);
-  }, [inView, hovered]);
+    if (
+      !rootEl ||
+      !camEl ||
+      !fieldEl ||
+      !gridEl ||
+      !viewEl ||
+      !lockupEl ||
+      !markEl ||
+      !outlineEl ||
+      !anchorsGroupEl ||
+      !penEl ||
+      !typeEl ||
+      !labelEl
+    ) {
+      return;
+    }
+
+    const fills = Array.from(rootEl.querySelectorAll<SVGPathElement>(".er-f"));
+    const anchorRects = Array.from(
+      rootEl.querySelectorAll<SVGRectElement>(".er-a"),
+    );
+    const letters = Array.from(
+      rootEl.querySelectorAll<SVGPathElement>(".er-l"),
+    );
+    const swatches = Array.from(rootEl.querySelectorAll<HTMLElement>(".er-sw"));
+
+    const setLabel = (text: string) => () => {
+      labelEl.textContent = text;
+    };
+
+    gsap.set(camEl, {
+      rotationX: 0,
+      rotationY: 0,
+      transformPerspective: 900,
+    });
+
+    if (reducedMotion) {
+      labelEl.textContent = "Doctor Workspace / Logo mark";
+      gsap.set(fieldEl, {
+        backgroundColor: "#2A4FFB",
+        color: "#F6F4F1",
+        zIndex: 0,
+        clipPath: "inset(0% 0% 0% 0%)",
+      });
+      gsap.set(viewEl, {
+        scale: 1,
+        rotation: 0,
+        x: 0,
+        y: 0,
+        svgOrigin: "0 0",
+        smoothOrigin: false,
+      });
+      gsap.set(lockupEl, {
+        x: 0,
+        y: 0,
+        scale: 1,
+        svgOrigin: "0 0",
+        smoothOrigin: false,
+      });
+      gsap.set(markEl, {
+        x: 0,
+        y: 0,
+        scale: 1.75,
+        opacity: 1,
+        svgOrigin: "0 0",
+        smoothOrigin: false,
+      });
+      gsap.set(fills, { fillOpacity: 1 });
+      gsap.set([outlineEl, anchorsGroupEl, penEl, gridEl], { opacity: 0 });
+      gsap.set(anchorRects, { scale: 0, transformOrigin: "50% 50%" });
+      gsap.set(letters, { fillOpacity: 0, strokeOpacity: 0 });
+      gsap.set(swatches, { yPercent: 101 });
+      gsap.set(typeEl, { clipPath: "inset(100% 0% 0% 0%)" });
+
+      tlRef.current = null;
+      entranceTweenRef.current = null;
+      quickRotYRef.current = null;
+      quickRotXRef.current = null;
+
+      return () => {
+        gsap.killTweensOf([
+          camEl,
+          fieldEl,
+          gridEl,
+          viewEl,
+          lockupEl,
+          markEl,
+          outlineEl,
+          anchorsGroupEl,
+          penEl,
+          typeEl,
+          ...fills,
+          ...anchorRects,
+          ...letters,
+          ...swatches,
+        ]);
+      };
+    }
+
+    labelEl.textContent = "Doctor Workspace / Logo mark";
+    gsap.set(fieldEl, {
+      backgroundColor: "#2A4FFB",
+      color: "#F6F4F1",
+      zIndex: 0,
+      clipPath: "inset(0% 0% 0% 0%)",
+    });
+    gsap.set(viewEl, {
+      scale: 1,
+      rotation: 0,
+      x: 0,
+      y: 0,
+      svgOrigin: "0 0",
+      smoothOrigin: false,
+    });
+    gsap.set(lockupEl, {
+      x: 0,
+      y: 0,
+      scale: 1,
+      svgOrigin: "0 0",
+      smoothOrigin: false,
+    });
+    gsap.set(markEl, {
+      x: 0,
+      y: 0,
+      scale: 1.75,
+      svgOrigin: "0 0",
+      smoothOrigin: false,
+    });
+    gsap.set(fills, { fillOpacity: 1 });
+    gsap.set([outlineEl, anchorsGroupEl, penEl, gridEl], { opacity: 0 });
+    gsap.set(gridEl, { scale: 1, rotation: 0 });
+    gsap.set(anchorRects, { scale: 0, transformOrigin: "50% 50%" });
+    gsap.set(letters, { fillOpacity: 0, strokeOpacity: 0 });
+    gsap.set(swatches, { yPercent: 101 });
+    gsap.set(typeEl, { clipPath: "inset(100% 0% 0% 0%)" });
+
+    const entranceTween = gsap.fromTo(
+      markEl,
+      {
+        scale: 1.75 * 0.82,
+        opacity: 0,
+        x: 0,
+        y: 0,
+        svgOrigin: "0 0",
+        smoothOrigin: false,
+      },
+      {
+        scale: 1.75,
+        opacity: 1,
+        x: 0,
+        y: 0,
+        duration: 1.1,
+        ease: "expo.out",
+        svgOrigin: "0 0",
+        smoothOrigin: false,
+        paused: true,
+      },
+    );
+    entranceTweenRef.current = entranceTween;
+
+    const flashPair: readonly [string, string] =
+      variant === "hero" ? ["#2A4FFB", "#F6F4F1"] : ["#F6F4F1", "#0E0E10"];
+
+    const tl = gsap.timeline({ repeat: -1, paused: true });
+
+    // 0.7s — Construction blueprint stage
+    tl.set(fieldEl, { backgroundColor: "#000000", color: "#F6F4F1" }, 0.7)
+      .call(setLabel("Doctor Workspace / Construction"), undefined, 0.7)
+      .set(fills, { fillOpacity: 0 }, 0.7)
+      .set([outlineEl, anchorsGroupEl, gridEl], { opacity: 1 }, 0.7)
+      .fromTo(
+        viewEl,
+        {
+          scale: 1.7,
+          rotation: -10,
+          x: 70,
+          y: -30,
+          svgOrigin: "0 0",
+          smoothOrigin: false,
+        },
+        {
+          scale: 1,
+          rotation: 0,
+          x: 0,
+          y: 0,
+          duration: 1.8,
+          ease: "expo.inOut",
+          immediateRender: false,
+          svgOrigin: "0 0",
+          smoothOrigin: false,
+        },
+        0.7,
+      )
+      .fromTo(
+        gridEl,
+        { scale: 1.5, rotation: -10 },
+        {
+          scale: 1,
+          rotation: 0,
+          duration: 1.8,
+          ease: "expo.inOut",
+          immediateRender: false,
+        },
+        0.7,
+      )
+      .fromTo(
+        anchorRects,
+        { scale: 0 },
+        {
+          scale: 1,
+          duration: 0.3,
+          ease: "power3.out",
+          stagger: 0.03,
+          immediateRender: false,
+          transformOrigin: "50% 50%",
+        },
+        0.7,
+      )
+      .to(
+        fills,
+        {
+          fillOpacity: 0.17,
+          duration: 0.3,
+          stagger: 0.14,
+        },
+        2.5,
+      )
+
+      // 3.05s — Logo mark flash & scale punch
+      .call(setLabel("Doctor Workspace / Logo mark"), undefined, 3.05)
+      .set(fills, { fillOpacity: 1 }, 3.05)
+      .set([outlineEl, anchorsGroupEl, gridEl], { opacity: 0 }, 3.05)
+      .set(anchorRects, { scale: 0 }, 3.05)
+      .set(
+        fieldEl,
+        { backgroundColor: flashPair[0], color: flashPair[1] },
+        3.55,
+      )
+      .set(fieldEl, { backgroundColor: "#2A4FFB", color: "#F6F4F1" }, 4.05)
+      .fromTo(
+        markEl,
+        {
+          scale: 1.75 * 1.09,
+          x: 0,
+          y: 0,
+          svgOrigin: "0 0",
+          smoothOrigin: false,
+        },
+        {
+          scale: 1.75,
+          x: 0,
+          y: 0,
+          duration: 0.7,
+          ease: "expo.out",
+          immediateRender: false,
+          svgOrigin: "0 0",
+          smoothOrigin: false,
+        },
+        4.05,
+      )
+
+      // 4.75s — Full lockup slide & Illustrator pen path draw
+      .set(fieldEl, { backgroundColor: "#000000", color: "#F6F4F1" }, 4.75)
+      .call(setLabel("Doctor Workspace / Lockup"), undefined, 4.75)
+      .set(gridEl, { opacity: 0.7 }, 4.75)
+      .to(
+        lockupEl,
+        {
+          x: -215,
+          y: 0,
+          scale: 1.35,
+          duration: 1,
+          ease: "expo.inOut",
+          svgOrigin: "0 0",
+          smoothOrigin: false,
+        },
+        4.75,
+      )
+      .to(
+        markEl,
+        {
+          scale: 1,
+          x: 0,
+          y: 0,
+          duration: 1,
+          ease: "expo.inOut",
+          svgOrigin: "0 0",
+          smoothOrigin: false,
+        },
+        4.75,
+      )
+      .set(penEl, { opacity: 1 }, 5.1)
+      .fromTo(
+        penEl,
+        { x: -110, y: -85 },
+        {
+          x: 350,
+          y: -35,
+          duration: 0.65,
+          ease: "power1.inOut",
+          immediateRender: false,
+        },
+        5.1,
+      )
+      .to(
+        letters,
+        {
+          strokeOpacity: 1,
+          duration: 0.18,
+          stagger: 0.095,
+        },
+        5.15,
+      )
+      .to(
+        penEl,
+        {
+          x: -115,
+          y: 35,
+          duration: 0.25,
+          ease: "power2.inOut",
+        },
+        5.75,
+      )
+      .to(
+        penEl,
+        {
+          x: 355,
+          y: 85,
+          duration: 0.75,
+          ease: "power1.inOut",
+        },
+        6.0,
+      )
+      .set(penEl, { opacity: 0 }, 6.8)
+      .to(
+        letters,
+        {
+          fillOpacity: 1,
+          duration: 0.25,
+          stagger: 0.035,
+        },
+        6.8,
+      )
+      .to(
+        letters,
+        {
+          strokeOpacity: 0,
+          duration: 0.2,
+        },
+        7.3,
+      )
+      .set(gridEl, { opacity: 0 }, 7.3)
+      .set(
+        fieldEl,
+        { backgroundColor: flashPair[0], color: flashPair[1] },
+        7.75,
+      )
+      .set(fieldEl, { backgroundColor: "#2A4FFB", color: "#F6F4F1" }, 8.25)
+
+      // 9.1s — 4-column colour palette upward wipe
+      .call(setLabel("Doctor Workspace / Colour"), undefined, 9.1)
+      .to(
+        swatches,
+        {
+          yPercent: 0,
+          duration: 0.95,
+          ease: "expo.inOut",
+          stagger: 0.09,
+        },
+        9.1,
+      )
+
+      // 11.3s — Satoshi typeface specimen wipe
+      .to(
+        typeEl,
+        {
+          clipPath: "inset(0% 0% 0% 0%)",
+          duration: 0.85,
+          ease: "expo.inOut",
+        },
+        11.3,
+      )
+      .call(setLabel("Doctor Workspace / Typeface"), undefined, 11.5)
+      .set(swatches, { yPercent: 101 }, 12.2)
+
+      // 13.5s — Clean Blue field wipe back to seamless 0.0s loop
+      .set(fieldEl, { zIndex: 9 }, 13.5)
+      .set(
+        lockupEl,
+        { x: 0, y: 0, scale: 1, svgOrigin: "0 0", smoothOrigin: false },
+        13.5,
+      )
+      .set(
+        markEl,
+        { x: 0, y: 0, scale: 1.75, svgOrigin: "0 0", smoothOrigin: false },
+        13.5,
+      )
+      .set(letters, { fillOpacity: 0, strokeOpacity: 0 }, 13.5)
+      .fromTo(
+        fieldEl,
+        { clipPath: "inset(100% 0% 0% 0%)" },
+        {
+          clipPath: "inset(0% 0% 0% 0%)",
+          duration: 0.85,
+          ease: "expo.inOut",
+          immediateRender: false,
+        },
+        13.5,
+      )
+      .call(setLabel("Doctor Workspace / Logo mark"), undefined, 13.7)
+      .set(typeEl, { clipPath: "inset(100% 0% 0% 0%)" }, 14.4)
+      .set(fieldEl, { zIndex: 0 }, 14.4)
+      .set({}, {}, 14.8);
+
+    tlRef.current = tl;
+    quickRotYRef.current = gsap.quickTo(camEl, "rotationY", {
+      duration: 1,
+      ease: "power3",
+    });
+    quickRotXRef.current = gsap.quickTo(camEl, "rotationX", {
+      duration: 1,
+      ease: "power3",
+    });
+
+    return () => {
+      tl.kill();
+      entranceTween.kill();
+      quickRotYRef.current?.tween.kill();
+      quickRotXRef.current?.tween.kill();
+      gsap.killTweensOf(tl);
+      gsap.killTweensOf([
+        camEl,
+        fieldEl,
+        gridEl,
+        viewEl,
+        lockupEl,
+        markEl,
+        outlineEl,
+        anchorsGroupEl,
+        penEl,
+        typeEl,
+        ...fills,
+        ...anchorRects,
+        ...letters,
+        ...swatches,
+      ]);
+      tlRef.current = null;
+      entranceTweenRef.current = null;
+      quickRotYRef.current = null;
+      quickRotXRef.current = null;
+    };
+  }, [variant, reducedMotion]);
+
+  useEffect(() => {
+    if (reducedMotion) return;
+    const tl = tlRef.current;
+    const entranceTween = entranceTweenRef.current;
+    if (!tl) return;
+
+    if (inView) {
+      if (entranceTween && entranceTween.progress() < 1) {
+        entranceTween.play();
+      }
+      tl.play();
+    } else {
+      if (entranceTween && entranceTween.progress() < 1) {
+        entranceTween.pause();
+      }
+      tl.pause();
+    }
+  }, [inView, variant, reducedMotion]);
+
+  useEffect(() => {
+    if (reducedMotion) return;
+    const tl = tlRef.current;
+    if (!tl) return;
+
+    const targetScale = diving ? 1.8 : hovered ? 1.2 : 1;
+    const tween = gsap.to(tl, {
+      timeScale: targetScale,
+      duration: 0.6,
+      ease: "power2.out",
+      overwrite: true,
+    });
+
+    return () => {
+      tween.kill();
+    };
+  }, [diving, hovered, variant, reducedMotion]);
+
+  const handlePointerMove = useCallback(
+    (event: ReactPointerEvent<HTMLDivElement>) => {
+      if (reducedMotion || event.pointerType === "touch") return;
+      const rootEl = rootRef.current;
+      const rotY = quickRotYRef.current;
+      const rotX = quickRotXRef.current;
+      if (!rootEl || !rotY || !rotX) return;
+
+      const rect = rootEl.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return;
+
+      const nx = Math.max(
+        -0.5,
+        Math.min(0.5, (event.clientX - rect.left) / rect.width - 0.5),
+      );
+      const ny = Math.max(
+        -0.5,
+        Math.min(0.5, (event.clientY - rect.top) / rect.height - 0.5),
+      );
+
+      rotY(nx * 16);
+      rotX(-ny * 10);
+    },
+    [reducedMotion],
+  );
+
+  const handlePointerLeave = useCallback(() => {
+    quickRotYRef.current?.(0);
+    quickRotXRef.current?.(0);
+  }, []);
 
   return (
     <div
       ref={rootRef}
-      className="relative h-full w-full overflow-hidden bg-[#040306] select-none"
+      onPointerMove={handlePointerMove}
+      onPointerLeave={handlePointerLeave}
+      className={`reel reel--er${variant === "hero" ? " is-hero" : ""}`}
     >
-      {/* Phase 0 & 1: Blueprint Construction -> Clean Clinical Blue Brand Lockup */}
-      <div
-        className={`absolute inset-0 flex items-center justify-center transition-colors duration-700 ${
-          phase === 0 ? "bg-[#040306]" : "bg-[#2A4FFB]"
-        }`}
-      >
-        {/* Subtle technical construction grid (visible in phase 0) */}
-        <div
-          className={`v3-bg-grid pointer-events-none absolute inset-0 transition-opacity duration-500 ${
-            phase === 0 ? "opacity-90" : "opacity-0"
-          }`}
-        />
-
-        <div className="relative flex flex-col items-center justify-center px-6 sm:flex-row sm:gap-7">
-          {/* Geometric Clinical Emblem SVG with live anchor callouts in phase 0 */}
-          <div className="relative size-24 sm:size-32">
-            <svg
-              viewBox="-60 -60 120 120"
-              className={`h-full w-full transition-transform duration-700 ease-[cubic-bezier(0.22,1,0.36,1)] ${
-                phase === 0 ? "scale-105 -rotate-3" : "scale-100 rotate-0"
-              }`}
-              aria-hidden="true"
-            >
-              {/* Outer circular ring */}
-              <circle
-                cx="0"
-                cy="0"
-                r="46"
-                fill={phase === 0 ? "rgba(42,79,251,0.1)" : "#F6F4F1"}
-                stroke={phase === 0 ? "#8CE9FF" : "none"}
-                strokeWidth="1.5"
-                strokeDasharray={phase === 0 ? "4 3" : "none"}
-              />
-              {/* Precision medical cross cutout / mark */}
-              <path
-                d="M-11 -26 H11 V-11 H26 V11 H11 V26 H-11 V11 H-26 V-11 H-11 Z"
-                fill={phase === 0 ? "none" : "#2A4FFB"}
-                stroke={phase === 0 ? "#F6F4F1" : "none"}
-                strokeWidth="2"
-              />
-              {/* Construction anchor points + coordinates in phase 0 */}
-              {phase === 0 && (
-                <>
-                  {[
-                    [-46, 0],
-                    [46, 0],
-                    [0, -46],
-                    [0, 46],
-                    [-11, -26],
-                    [26, 11],
-                  ].map(([cx, cy], idx) => (
-                    <g key={idx} transform={`translate(${cx} ${cy})`}>
-                      <rect
-                        x="-3"
-                        y="-3"
-                        width="6"
-                        height="6"
-                        fill="#040306"
-                        stroke="#B4A1FB"
-                        strokeWidth="1.4"
-                      />
-                    </g>
-                  ))}
-                  <line
-                    x1="-56"
-                    y1="0"
-                    x2="56"
-                    y2="0"
-                    stroke="rgba(237,236,241,0.28)"
-                    strokeWidth="0.7"
-                    strokeDasharray="2 2"
-                  />
-                  <line
-                    x1="0"
-                    y1="-56"
-                    x2="0"
-                    y2="56"
-                    stroke="rgba(237,236,241,0.28)"
-                    strokeWidth="0.7"
-                    strokeDasharray="2 2"
-                  />
-                </>
-              )}
-            </svg>
-
-            {phase === 0 && (
-              <span className="v3-mono absolute -top-5 -right-8 text-[9px] tracking-[0.14em] text-[#8CE9FF]">
-                492:500
-              </span>
-            )}
-          </div>
-
-          {/* Wordmark Lockup */}
-          <div className="mt-4 text-center sm:mt-0 sm:text-left">
-            <div
-              className={`text-3xl leading-[0.9] font-black tracking-[-0.04em] transition-all duration-500 sm:text-5xl ${
-                phase === 0
-                  ? "text-transparent [-webkit-text-stroke:1.2px_rgba(246,244,241,0.85)]"
-                  : "text-[#F6F4F1]"
-              }`}
-            >
-              doctor
-              <br />
-              workspace
-            </div>
-            <div
-              className={`v3-mono mt-2.5 text-[10px] tracking-[0.18em] uppercase transition-opacity duration-500 ${
-                phase === 0 ? "text-[#8CE9FF]/80" : "text-[#F6F4F1]/80"
-              }`}
-            >
-              EMR · LIVE PATIENT QUEUE
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* Phase 2: 4-Column Sliding Color Swatch Curtain */}
-      <div
-        className={`pointer-events-none absolute inset-0 z-10 grid grid-cols-4 transition-opacity duration-300 ${
-          phase >= 2 ? "opacity-100" : "opacity-0"
-        }`}
-      >
-        {DW_SWATCHES.map((sw, idx) => (
-          <div
-            key={sw.hex}
-            style={{
-              backgroundColor: sw.bg,
-              transitionDelay: phase >= 2 ? `${idx * 75}ms` : "0ms",
-            }}
-            className={`flex h-full flex-col justify-end p-3 transition-transform duration-700 ease-[cubic-bezier(0.22,1,0.36,1)] sm:p-5 ${
-              phase >= 2 ? "translate-y-0" : "translate-y-full"
-            } ${sw.light ? "text-[#040306]" : "text-[#F6F4F1]"}`}
+      <div ref={camRef} className="er-cam" aria-hidden="true">
+        {/* Stage 1: Clean Blue & Blueprint Vector Field */}
+        <div ref={fieldRef} className="er-s er-field">
+          <div ref={gridRef} className="er-grid" aria-hidden="true" />
+          <svg
+            viewBox="-500 -300 1000 600"
+            preserveAspectRatio="xMidYMid meet"
+            aria-hidden="true"
           >
-            <span className="v3-mono text-[8px] tracking-[0.14em] uppercase opacity-60 sm:text-[9px]">
-              Primary
-            </span>
-            <span className="mt-0.5 text-xs font-black tracking-tight sm:text-base">
-              {sw.name}
-            </span>
-            <span className="v3-mono mt-0.5 text-[9px] tracking-[0.1em] opacity-75 sm:text-[10px]">
-              {sw.hex}
-            </span>
-          </div>
-        ))}
-      </div>
-
-      {/* Phase 3: Editorial Typeface Specimen Wipe */}
-      <div
-        style={{
-          clipPath:
-            phase === 3 ? "inset(0% 0% 0% 0%)" : "inset(100% 0% 0% 0%)",
-        }}
-        className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center bg-[#F6F4F1] p-6 text-[#040306] transition-[clip-path] duration-700 ease-[cubic-bezier(0.22,1,0.36,1)] sm:p-10"
-      >
-        <div className="flex items-end gap-6 sm:gap-10">
-          <div className="text-[clamp(4.8rem,10vw,8.5rem)] leading-[0.8] font-black tracking-[-0.05em]">
-            Aa
-          </div>
-          <div className="flex flex-col gap-1 border-l border-[#040306]/15 pl-5 sm:pl-7">
-            <span className="v3-mono text-[10px] tracking-[0.16em] text-[#2A4FFB] uppercase">
-              Clinical UI System
-            </span>
-            <span className="text-2xl font-black tracking-tight sm:text-3xl">
-              Satoshi
-            </span>
-            <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-1 text-xs sm:text-sm">
-              <span className="font-black">Black</span>
-              <span className="font-bold">Bold</span>
-              <span className="font-medium">Medium</span>
-              <span className="font-normal opacity-75">Regular</span>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* Bottom-left live reel stage caption */}
-      <div className="v3-mono pointer-events-none absolute bottom-3.5 left-4 z-30 border border-[#EDECF1]/16 bg-[#08060D]/85 px-2.5 py-1 text-[10px] tracking-[0.12em] text-[#EDECF1]/85 backdrop-blur-sm">
-        {DW_STAGE_LABELS[phase]}
-      </div>
-    </div>
-  );
-}
-
-/* =====================================================================
-   ITEM 03 — Y360 Pharmacist Platform (mirrors diegogomes.nl Fabio Capri reel)
-   Floating 3D Tilted Browser Window with live animated app tour
-   ===================================================================== */
-function Y360BrowserReel({ hovered }: { hovered: boolean }) {
-  const rootRef = useRef<HTMLDivElement | null>(null);
-  const inView = useInView(rootRef);
-  const [activeTab, setActiveTab] = useState(0);
-
-  useEffect(() => {
-    if (!inView) return;
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-
-    const id = window.setInterval(() => {
-      setActiveTab((prev) => (prev + 1) % 3);
-    }, hovered ? 2000 : 3000);
-    return () => window.clearInterval(id);
-  }, [inView, hovered]);
-
-  return (
-    <div
-      ref={rootRef}
-      className="relative flex h-full w-full items-center justify-center overflow-hidden bg-[radial-gradient(ellipse_at_50%_20%,rgba(198,183,255,0.2),rgba(14,11,20,0.98)_65%,#040306_100%)] p-5 sm:p-9"
-      style={{ perspective: "1200px" }}
-    >
-      <div className="v3-bg-grid pointer-events-none absolute inset-0 opacity-45" />
-
-      {/* 3D Tilted Browser Rig (sways cleanly, dives on hover like reel--fabio) */}
-      <div
-        style={{
-          transform: hovered
-            ? "rotateY(-6deg) rotateX(4deg) scale(1.03)"
-            : "rotateY(-15deg) rotateX(8deg) scale(0.98)",
-          transformStyle: "preserve-3d",
-        }}
-        className="relative w-full max-w-[540px] overflow-hidden rounded-lg border border-[#EDECF1]/20 bg-[#0A0812] shadow-[0_32px_90px_rgba(0,0,0,0.85)] transition-transform duration-700 ease-[cubic-bezier(0.22,1,0.36,1)]"
-      >
-        {/* Browser Chrome Bar */}
-        <div className="flex items-center justify-between border-b border-[#EDECF1]/12 bg-[#130E20] px-3.5 py-2.5">
-          <div className="flex items-center gap-1.5" aria-hidden="true">
-            <span className="size-2.5 rounded-full bg-[#EDECF1]/25" />
-            <span className="size-2.5 rounded-full bg-[#EDECF1]/25" />
-            <span className="size-2.5 rounded-full bg-[#C6B7FF]" />
-          </div>
-          <span className="v3-mono text-[10px] tracking-[0.14em] text-[#A4A2A9]">
-            y360.vn · PHARMACIST PORTAL
-          </span>
-          <span className="v3-mono text-[9px] text-[#C6B7FF]">LIVE</span>
-        </div>
-
-        {/* Browser App Viewport */}
-        <div className="grid gap-3.5 p-4 sm:grid-cols-[1.15fr_0.85fr] sm:p-5">
-          {/* Left: Live Telehealth Video/Voice Room + Course Progress */}
-          <div className="flex flex-col gap-3">
-            <div className="relative overflow-hidden rounded border border-[#C6B7FF]/30 bg-[linear-gradient(145deg,#19102C,#090611)] p-3.5">
-              <div className="v3-mono flex items-center justify-between text-[9px] tracking-[0.14em] text-[#C6B7FF]">
-                <span className="inline-flex items-center gap-1.5">
-                  <span className="size-1.5 rounded-full bg-emerald-400" />
-                  LIVE CONSULT ROOM
-                </span>
-                <span>HD · 2-WAY</span>
-              </div>
-
-              {/* Animated Waveform Bars */}
-              <div className="mt-4 flex h-12 items-end justify-center gap-1.5">
-                {[38, 65, 92, 54, 84, 100, 62, 78, 45, 70, 88, 52].map(
-                  (h, i) => (
-                    <span
-                      key={i}
-                      style={{
-                        height: `${activeTab === 1 ? Math.max(24, 100 - h * 0.6) : h}%`,
-                      }}
-                      className="w-1.5 rounded-full bg-gradient-to-t from-[#B4A1FB]/40 to-[#EDECF1] transition-all duration-700"
-                    />
-                  )
-                )}
-              </div>
-
-              <div className="v3-mono mt-3 flex items-center justify-between text-[9px] text-[#A4A2A9]">
-                <span>DR. NGUYEN · CARDIOLOGY</span>
-                <span className="text-[#EDECF1]">14:28</span>
-              </div>
-            </div>
-
-            {/* Learning Analytics Curve */}
-            <div className="rounded border border-[#EDECF1]/10 bg-[#0F0B19] p-3">
-              <div className="v3-mono flex items-center justify-between text-[9px] tracking-[0.12em] text-[#A4A2A9]">
-                <span>CME PROGRESS ANALYTICS</span>
-                <span className="text-[#C6B7FF]">94% AVG</span>
-              </div>
-              <svg viewBox="0 0 220 52" className="mt-2 h-11 w-full" aria-hidden="true">
-                <defs>
-                  <linearGradient id="y360Area" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="#C6B7FF" stopOpacity="0.4" />
-                    <stop offset="100%" stopColor="#C6B7FF" stopOpacity="0" />
-                  </linearGradient>
-                </defs>
-                <path
-                  d="M0 44 L36 36 L74 39 L112 22 L150 26 L186 11 L220 6 L220 52 L0 52 Z"
-                  fill="url(#y360Area)"
-                />
-                <polyline
-                  points="0,44 36,36 74,39 112,22 150,26 186,11 220,6"
-                  fill="none"
-                  stroke="#C6B7FF"
-                  strokeWidth="2"
-                />
-                <circle cx="186" cy="11" r="3.5" fill="#EDECF1" />
-              </svg>
-            </div>
-          </div>
-
-          {/* Right: Interactive Course Module List */}
-          <div className="flex flex-col justify-between gap-2 rounded border border-[#EDECF1]/10 bg-[#0E0A17] p-3">
-            <div className="v3-mono text-[9px] tracking-[0.16em] text-[#A4A2A9]">
-              ACTIVE MODULES
-            </div>
-            <div className="space-y-2">
-              {[
-                { code: "RX-01", title: "Clinical Pharmacy", pct: "100%" },
-                { code: "RX-02", title: "Drug Interactions", pct: "86%" },
-                { code: "RX-03", title: "Tele-Consult SOP", pct: "64%" },
-              ].map((mod, idx) => {
-                const isActive = idx === activeTab;
-                return (
-                  <div
-                    key={mod.code}
-                    className={`rounded border p-2 transition-all duration-500 ${
-                      isActive
-                        ? "border-[#C6B7FF]/60 bg-[#C6B7FF]/12"
-                        : "border-[#EDECF1]/10 bg-[#07050C]/70 opacity-70"
-                    }`}
-                  >
-                    <div className="v3-mono flex items-center justify-between text-[8px] text-[#C6B7FF]">
-                      <span>{mod.code}</span>
-                      <span>{mod.pct}</span>
-                    </div>
-                    <div className="mt-0.5 text-xs font-bold text-[#EDECF1]">
-                      {mod.title}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-            <div className="v3-mono border-t border-[#EDECF1]/10 pt-2 text-[8px] tracking-[0.14em] text-[#A4A2A9]">
-              REACT + TS · WEBRTC
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* Bottom-left live caption */}
-      <div className="v3-mono pointer-events-none absolute bottom-3.5 left-4 z-20 border border-[#EDECF1]/16 bg-[#08060D]/85 px-2.5 py-1 text-[10px] tracking-[0.12em] text-[#EDECF1]/85 backdrop-blur-sm">
-        Y360 / Pharmacist Web App
-      </div>
-    </div>
-  );
-}
-
-/* =====================================================================
-   ITEM 04 — National Healthcare Facility Portal (mirrors diegogomes.nl Explore reel)
-   3D Multi-Screen Floating Device Fan (Left + Center Elevated + Right)
-   ===================================================================== */
-function KcbMultiDeviceReel({ hovered }: { hovered: boolean }) {
-  const rootRef = useRef<HTMLDivElement | null>(null);
-  const inView = useInView(rootRef);
-  const [focusIdx, setFocusIdx] = useState(0);
-
-  useEffect(() => {
-    if (!inView) return;
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-
-    const id = window.setInterval(() => {
-      setFocusIdx((prev) => (prev + 1) % 3);
-    }, hovered ? 1800 : 2800);
-    return () => window.clearInterval(id);
-  }, [inView, hovered]);
-
-  const facilities = [
-    { name: "Cho Ray Hospital", city: "HCMC", code: "MOH-001", verified: true },
-    { name: "Bach Mai Hospital", city: "Hanoi", code: "MOH-002", verified: true },
-    { name: "Hue Central Clinic", city: "Hue", code: "MOH-003", verified: true },
-  ];
-
-  return (
-    <div
-      ref={rootRef}
-      className="relative flex h-full w-full items-center justify-center overflow-hidden bg-[radial-gradient(ellipse_at_50%_20%,rgba(165,243,252,0.14),rgba(15,15,18,0.98)_60%,#070709_100%)] px-4 py-6"
-      style={{ perspective: "1200px" }}
-    >
-      <div className="v3-bg-grid pointer-events-none absolute inset-0 opacity-35" />
-
-      {/* 3-Device 3D Fan Rig (exact silhouette of diegogomes.nl Explore reel) */}
-      <div
-        style={{
-          transform: hovered
-            ? "rotateY(6deg) rotateX(3deg) scale(1.03)"
-            : "rotateY(0deg) rotateX(2deg) scale(1)",
-          transformStyle: "preserve-3d",
-        }}
-        className="relative flex items-center justify-center transition-transform duration-700 ease-[cubic-bezier(0.22,1,0.36,1)]"
-      >
-        {/* Left Tilted Device: Province Filter & RxJS Search */}
-        <div
-          style={{
-            transform: hovered
-              ? "translateX(14%) rotateY(16deg) scale(0.87)"
-              : "translateX(20%) rotateY(20deg) scale(0.85)",
-          }}
-          className="hidden h-[250px] w-[158px] shrink-0 overflow-hidden rounded-[22px] border border-[#EDECF1]/18 bg-[#0B0D12] p-3 shadow-2xl transition-transform duration-700 sm:flex sm:flex-col sm:justify-between lg:h-[290px] lg:w-[178px]"
-        >
-          <div>
-            <div className="mx-auto mb-2.5 h-1 w-10 rounded-full bg-[#EDECF1]/15" />
-            <div className="v3-mono text-[8px] tracking-[0.14em] text-[#A5F3FC]">
-              RXJS STREAM
-            </div>
-            <div className="mt-1 text-xs font-bold text-[#EDECF1]">
-              Province Filter
-            </div>
-            <div className="mt-2.5 space-y-1.5">
-              {["Ho Chi Minh", "Ha Noi", "Da Nang", "Can Tho"].map((p, i) => (
-                <div
-                  key={p}
-                  className={`v3-mono flex items-center justify-between rounded px-2 py-1 text-[8px] ${
-                    i === focusIdx % 4
-                      ? "bg-[#A5F3FC]/20 text-[#A5F3FC]"
-                      : "bg-[#EDECF1]/5 text-[#A4A2A9]"
-                  }`}
+            <g ref={viewRef} className="er-view">
+              <g ref={lockupRef} className="er-lockup">
+                <g ref={markRef} className="er-mk">
+                  <path className="er-f" d={DW_STATIC_MARK_PATHS[0]} />
+                  <path className="er-f er-f--w" d={DW_STATIC_MARK_PATHS[1]} />
+                  <path
+                    ref={outlineRef}
+                    className="er-o"
+                    d={`${DW_STATIC_MARK_PATHS[0]}${DW_STATIC_MARK_PATHS[1]}`}
+                  />
+                  <g ref={anchorsGroupRef} className="er-an">
+                    {anchors.map((a, idx) => (
+                      <g
+                        key={idx}
+                        transform={`translate(${a.x.toFixed(1)} ${a.y.toFixed(1)})`}
+                      >
+                        <rect
+                          className="er-a"
+                          x="-3.4"
+                          y="-3.4"
+                          width="6.8"
+                          height="6.8"
+                        />
+                        {idx % 2 === 0 && (
+                          <text x="9" y="-8">{`${Math.round(500 + a.x * 2)}:${Math.round(500 + a.y * 2)}`}</text>
+                        )}
+                      </g>
+                    ))}
+                  </g>
+                </g>
+                <g
+                  className="er-wm"
+                  transform={`translate(${DW_WORDMARK_TRANSFORM.tx} ${DW_WORDMARK_TRANSFORM.ty}) scale(${DW_WORDMARK_TRANSFORM.scale})`}
                 >
-                  <span>{p}</span>
-                  <span>●</span>
+                  {DW_WORDMARK_PATHS.map((d, idx) => (
+                    <path key={idx} className="er-l" d={d} />
+                  ))}
+                </g>
+              </g>
+              <path
+                ref={penRef}
+                className="er-pen"
+                d="M0 0V17L4.6 12.6 7.6 19.4 10.2 18.2 7.3 11.6H13.4Z"
+              />
+            </g>
+          </svg>
+        </div>
+
+        {/* Stage 2: 4-Column Colour Swatches */}
+        <div className="er-s er-pal">
+          {DW_SWATCHES.map((sw) => (
+            <div
+              key={sw.hex}
+              style={{ backgroundColor: sw.hex }}
+              className={`er-sw${sw.light ? " is-light" : ""}`}
+            >
+              <span className="er-sw-t">
+                <i className="v3-mono">Primary</i>
+                <b>{sw.name}</b>
+                <i className="v3-mono">{sw.hex}</i>
+              </span>
+            </div>
+          ))}
+        </div>
+
+        {/* Stage 3: Editorial Satoshi Typeface Specimen */}
+        <div ref={typeRef} className="er-s er-type">
+          <div className="er-type-in">
+            <b>Aa</b>
+            <span className="er-type-w">
+              <i className="v3-mono">Typeface</i>
+              <em>Satoshi</em>
+              <span className="w9">Black</span>
+              <span className="w7">Bold</span>
+              <span className="w5">Medium</span>
+              <span className="w4">Regular</span>
+              <span className="w3">Light</span>
+            </span>
+          </div>
+        </div>
+      </div>
+
+      <span ref={labelRef} className="reel-label v3-mono" aria-hidden="true">
+        Doctor Workspace / Logo mark
+      </span>
+    </div>
+  );
+}
+
+/* =====================================================================
+   ITEM 03 — Y360 Pharmacist Platform (mirrors diegogomes.nl Fabio Capri us(e))
+   Floating 3D Tilted Browser Window with 14s continuous 5-page live tour,
+   fine-pointer 3D tilt, and Hold-to-Dive straightening
+   ===================================================================== */
+const Y360_REEL_SLIDES = [
+  {
+    src: "/work/y360/y360-web-1.png",
+    label: "Y360 / Pharmacist platform",
+  },
+  {
+    src: "/work/y360/y360-web-2.png",
+    label: "Y360 / CME courses",
+  },
+  {
+    src: "/work/y360/y360-web-3.png",
+    label: "Y360 / Medical news",
+  },
+  {
+    src: "/work/y360/y360-web-4.png",
+    label: "Y360 / Science broadcasts",
+  },
+  {
+    src: "/work/y360/y360-web-5.png",
+    label: "Y360 / Verified doctors",
+  },
+] as const;
+
+function Y360BrowserReel({
+  hovered,
+  variant = "card",
+  diving = false,
+}: {
+  hovered: boolean;
+  variant?: "card" | "hero";
+  diving?: boolean;
+}) {
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  const camRef = useRef<HTMLDivElement | null>(null);
+  const rigRef = useRef<HTMLDivElement | null>(null);
+  const winRef = useRef<HTMLDivElement | null>(null);
+  const labelRef = useRef<HTMLSpanElement | null>(null);
+
+  const tlRef = useRef<gsap.core.Timeline | null>(null);
+  const entranceRef = useRef<gsap.core.Timeline | null>(null);
+  const diveTweenRef = useRef<gsap.core.Tween | null>(null);
+  const quickRotYRef = useRef<gsap.QuickToFunc | null>(null);
+  const quickRotXRef = useRef<gsap.QuickToFunc | null>(null);
+  const hasDivedRef = useRef(false);
+
+  const inView = useInView(rootRef);
+  const reducedMotion = usePrefersReducedMotion();
+  const active = inView || hovered;
+
+  useEffect(() => {
+    const rootEl = rootRef.current;
+    const camEl = camRef.current;
+    const rigEl = rigRef.current;
+    const winEl = winRef.current;
+    const labelEl = labelRef.current;
+
+    if (!rootEl || !camEl || !rigEl || !winEl || !labelEl) return;
+
+    const slides = Array.from(
+      rootEl.querySelectorAll<HTMLImageElement>(".rd-slide"),
+    );
+    if (slides.length === 0) return;
+
+    const firstSlide = slides[0];
+    const restSlides = slides.slice(1);
+
+    gsap.set(camEl, { rotationX: 0, rotationY: 0 });
+    gsap.set(rigEl, { rotateY: -16, rotateX: 9, yPercent: 0, z: 0 });
+    gsap.set(winEl, { opacity: 1 });
+    labelEl.textContent = Y360_REEL_SLIDES[0].label;
+
+    if (reducedMotion) {
+      gsap.set(firstSlide, { opacity: 1, zIndex: 1, scale: 1, yPercent: 0 });
+      gsap.set(restSlides, { opacity: 0, zIndex: 0, scale: 1, yPercent: 0 });
+
+      tlRef.current = null;
+      entranceRef.current = null;
+      diveTweenRef.current = null;
+      quickRotYRef.current = null;
+      quickRotXRef.current = null;
+      hasDivedRef.current = false;
+
+      return () => {
+        gsap.killTweensOf([camEl, rigEl, winEl, ...slides]);
+      };
+    }
+
+    gsap.set(firstSlide, { opacity: 1, zIndex: 1, scale: 1.03, yPercent: 0 });
+    gsap.set(restSlides, { opacity: 0, zIndex: 0, scale: 1.03, yPercent: 0 });
+
+    const entrance = gsap.timeline({ paused: true });
+    entrance
+      .from(
+        rigEl,
+        {
+          yPercent: 24,
+          rotateX: 34,
+          z: -300,
+          duration: 1.6,
+          ease: "expo.out",
+        },
+        0,
+      )
+      .from(winEl, { opacity: 0, duration: 0.5 }, 0);
+    entranceRef.current = entrance;
+
+    const step = 2.8;
+    const fade = 0.75;
+    const count = slides.length;
+    const tl = gsap.timeline({ repeat: -1, paused: true });
+
+    // 14s gentle continuous 3D sway matching diegogomes.nl us(e)
+    tl.to(rigEl, { rotateY: -7, duration: 7, ease: "sine.inOut" }, 0).to(
+      rigEl,
+      { rotateY: -16, duration: 7, ease: "sine.inOut" },
+      7,
+    );
+
+    // Ensure clean state at loop start (t = 0) with zero black frames
+    tl.set(firstSlide, { opacity: 1, zIndex: 1 }, 0).set(
+      restSlides,
+      { opacity: 0, zIndex: 0 },
+      0,
+    );
+
+    for (let i = 0; i < count; i += 1) {
+      const currentSlide = slides[i];
+      const nextIdx = (i + 1) % count;
+      const nextSlide = slides[nextIdx];
+      const slotStart = i * step;
+      const fadeStart = (i + 1) * step - fade;
+
+      // Gentle Ken Burns scale(1.03 -> 1.0) & vertical pan drift across each 2.8s page view
+      tl.fromTo(
+        currentSlide,
+        { scale: 1.03, yPercent: 0 },
+        {
+          scale: 1,
+          yPercent: -2.5,
+          duration: step,
+          ease: "sine.out",
+          immediateRender: false,
+        },
+        slotStart,
+      );
+
+      // Crossfade next live capture cleanly over outgoing capture
+      tl.set(
+        nextSlide,
+        { zIndex: i + 2, opacity: 0, scale: 1.03, yPercent: 0 },
+        fadeStart,
+      )
+        .to(
+          nextSlide,
+          { opacity: 1, duration: fade, ease: "power2.inOut" },
+          fadeStart,
+        )
+        .call(
+          () => {
+            labelEl.textContent = Y360_REEL_SLIDES[nextIdx].label;
+          },
+          undefined,
+          fadeStart + fade * 0.5,
+        );
+
+      // Hide outgoing frame once incoming frame is fully opaque
+      if (i < count - 1) {
+        tl.set(currentSlide, { opacity: 0, zIndex: 0 }, (i + 1) * step + 0.01);
+      } else {
+        tl.set(currentSlide, { opacity: 0, zIndex: 0 }, count * step).set(
+          firstSlide,
+          { zIndex: 1 },
+          count * step,
+        );
+      }
+    }
+
+    tlRef.current = tl;
+
+    const quickRotY = gsap.quickTo(camEl, "rotationY", {
+      duration: 0.65,
+      ease: "power3.out",
+    });
+    const quickRotX = gsap.quickTo(camEl, "rotationX", {
+      duration: 0.65,
+      ease: "power3.out",
+    });
+    quickRotYRef.current = quickRotY;
+    quickRotXRef.current = quickRotX;
+
+    return () => {
+      tl.kill();
+      entrance.kill();
+      diveTweenRef.current?.kill();
+      quickRotY.tween.kill();
+      quickRotX.tween.kill();
+      gsap.killTweensOf([camEl, rigEl, winEl, ...slides]);
+      tlRef.current = null;
+      entranceRef.current = null;
+      diveTweenRef.current = null;
+      quickRotYRef.current = null;
+      quickRotXRef.current = null;
+      hasDivedRef.current = false;
+    };
+  }, [variant, reducedMotion]);
+
+  useEffect(() => {
+    if (reducedMotion) return;
+    const tl = tlRef.current;
+    const entrance = entranceRef.current;
+    if (!tl) return;
+
+    if (active) {
+      if (entrance && entrance.progress() < 1) {
+        entrance.play();
+      }
+      tl.play();
+    } else {
+      if (entrance && entrance.progress() < 1) {
+        entrance.pause();
+      }
+      tl.pause();
+    }
+  }, [active, variant, reducedMotion]);
+
+  useEffect(() => {
+    if (reducedMotion) return;
+    const camEl = camRef.current;
+    if (!camEl) return;
+
+    if (!diving && !hasDivedRef.current) return;
+    if (diving) {
+      hasDivedRef.current = true;
+    }
+
+    diveTweenRef.current?.kill();
+    quickRotYRef.current?.tween.pause().invalidate();
+    quickRotXRef.current?.tween.pause().invalidate();
+
+    const tween = diving
+      ? gsap.to(camEl, {
+          rotationY: 11.5,
+          rotationX: -9,
+          duration: 0.9,
+          ease: "expo.out",
+          overwrite: "auto",
+        })
+      : gsap.to(camEl, {
+          rotationY: 0,
+          rotationX: 0,
+          duration: 0.8,
+          ease: "expo.out",
+          overwrite: "auto",
+        });
+
+    diveTweenRef.current = tween;
+
+    return () => {
+      tween.kill();
+      if (diveTweenRef.current === tween) {
+        diveTweenRef.current = null;
+      }
+    };
+  }, [diving, reducedMotion]);
+
+  const handlePointerMove = useCallback(
+    (event: ReactPointerEvent<HTMLDivElement>) => {
+      if (reducedMotion || diving || event.pointerType !== "mouse") return;
+      const rootEl = rootRef.current;
+      const rotY = quickRotYRef.current;
+      const rotX = quickRotXRef.current;
+      if (!rootEl || !rotY || !rotX) return;
+
+      if (diveTweenRef.current) {
+        diveTweenRef.current.kill();
+        diveTweenRef.current = null;
+      }
+
+      const rect = rootEl.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return;
+
+      const nx = Math.max(
+        -0.5,
+        Math.min(0.5, (event.clientX - rect.left) / rect.width - 0.5),
+      );
+      const ny = Math.max(
+        -0.5,
+        Math.min(0.5, (event.clientY - rect.top) / rect.height - 0.5),
+      );
+
+      rotY(nx * 24);
+      rotX(-ny * 14);
+    },
+    [reducedMotion, diving],
+  );
+
+  const handlePointerLeave = useCallback(() => {
+    if (reducedMotion || diving) return;
+    if (diveTweenRef.current) {
+      diveTweenRef.current.kill();
+      diveTweenRef.current = null;
+    }
+    quickRotYRef.current?.(0);
+    quickRotXRef.current?.(0);
+  }, [reducedMotion, diving]);
+
+  return (
+    <div
+      ref={rootRef}
+      className={`reel reel--fabio${variant === "hero" ? " is-hero" : ""}`}
+      onPointerMove={handlePointerMove}
+      onPointerLeave={handlePointerLeave}
+    >
+      <div ref={camRef} className="rd-cam" aria-hidden="true">
+        <div ref={rigRef} className="rd-rig">
+          <div ref={winRef} className="rd-win">
+            <div className="rd-bar">
+              <i />
+              <i />
+              <i />
+              <span className="rd-title">Y360 · y360.vn</span>
+            </div>
+            <div className="rd-view">
+              {Y360_REEL_SLIDES.map((slide, idx) => (
+                /* eslint-disable-next-line @next/next/no-img-element */
+                <img
+                  key={slide.src}
+                  src={slide.src}
+                  className="rd-slide"
+                  draggable={false}
+                  alt=""
+                  loading={variant === "hero" || idx === 0 ? "eager" : "lazy"}
+                  decoding="async"
+                />
+              ))}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <span ref={labelRef} className="reel-label v3-mono" aria-hidden="true">
+        {Y360_REEL_SLIDES[0].label}
+      </span>
+    </div>
+  );
+}
+
+/* =====================================================================
+   ITEM 04 — National Healthcare Facility Portal (mirrors diegogomes.nl Explore ps(e))
+   3D Multi-Device Floating Phone Fan with 8.8s continuous slide carousel,
+   elevated telemetry cards, fine-pointer 3D tilt, and Hold-to-Dive
+   ===================================================================== */
+const KCB_CENTER_SLIDES = [
+  {
+    src: "/work/kcb/kcb-screen-1.png",
+    caption: "Trang chủ & Tra cứu",
+  },
+  {
+    src: "/work/kcb/kcb-screen-2.png",
+    caption: "Danh bạ Cơ sở",
+  },
+  {
+    src: "/work/kcb/kcb-screen-3.png",
+    caption: "Tin tức Bộ Y tế",
+  },
+  {
+    src: "/work/kcb/kcb-screen-4.png",
+    caption: "Cổng Đăng nhập",
+  },
+] as const;
+
+function KcbMultiDeviceReel({
+  hovered,
+  variant = "card",
+  diving = false,
+}: {
+  hovered: boolean;
+  variant?: "card" | "hero";
+  diving?: boolean;
+}) {
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  const camRef = useRef<HTMLDivElement | null>(null);
+  const rigRef = useRef<HTMLDivElement | null>(null);
+  const leftPhRef = useRef<HTMLDivElement | null>(null);
+  const rightPhRef = useRef<HTMLDivElement | null>(null);
+  const centerPhRef = useRef<HTMLDivElement | null>(null);
+  const popARef = useRef<HTMLDivElement | null>(null);
+  const popBRef = useRef<HTMLDivElement | null>(null);
+  const labelRef = useRef<HTMLSpanElement | null>(null);
+
+  const tlRef = useRef<gsap.core.Timeline | null>(null);
+  const entranceRef = useRef<gsap.core.Timeline | null>(null);
+  const diveTweenRef = useRef<gsap.core.Tween | null>(null);
+  const quickRotYRef = useRef<gsap.QuickToFunc | null>(null);
+  const quickRotXRef = useRef<gsap.QuickToFunc | null>(null);
+  const hasDivedRef = useRef(false);
+
+  const inView = useInView(rootRef);
+  const reducedMotion = usePrefersReducedMotion();
+  const active = inView || hovered;
+
+  useEffect(() => {
+    const rootEl = rootRef.current;
+    const camEl = camRef.current;
+    const rigEl = rigRef.current;
+    const leftPh = leftPhRef.current;
+    const rightPh = rightPhRef.current;
+    const centerPh = centerPhRef.current;
+    const popA = popARef.current;
+    const popB = popBRef.current;
+    const labelEl = labelRef.current;
+
+    if (
+      !rootEl ||
+      !camEl ||
+      !rigEl ||
+      !leftPh ||
+      !rightPh ||
+      !centerPh ||
+      !popA ||
+      !popB ||
+      !labelEl
+    ) {
+      return;
+    }
+
+    const slides = Array.from(rootEl.querySelectorAll<HTMLElement>(".rx-s"));
+    if (slides.length === 0) return;
+
+    const firstSlide = slides[0];
+    const restSlides = slides.slice(1);
+
+    const applySidePhones = (isPortrait: boolean) => {
+      gsap.set(leftPh, {
+        xPercent: isPortrait ? -50 : -74,
+        z: isPortrait ? -150 : -90,
+        rotateY: 24,
+      });
+      gsap.set(rightPh, {
+        xPercent: isPortrait ? 50 : 74,
+        z: isPortrait ? -150 : -90,
+        rotateY: -24,
+      });
+    };
+
+    const isCompactContainer = () =>
+      rootEl.clientHeight > rootEl.clientWidth || rootEl.clientWidth <= 520;
+
+    let lastIsPortrait = isCompactContainer();
+
+    gsap.set(camEl, { rotationX: 0, rotationY: 0 });
+    gsap.set(rigEl, { rotateY: -12, rotateX: 6, yPercent: 0 });
+    gsap.set([leftPh, centerPh, rightPh], { opacity: 1 });
+    gsap.set(centerPh, { z: 30 });
+    gsap.set([popA, popB], { z: 120, opacity: 1, scale: 1, yPercent: 0 });
+    gsap.set(firstSlide, { xPercent: 0, zIndex: 1 });
+    gsap.set(restSlides, { xPercent: 100, zIndex: 1 });
+    applySidePhones(lastIsPortrait);
+    labelEl.textContent = `KCB Portal / ${KCB_CENTER_SLIDES[0].caption}`;
+
+    if (reducedMotion) {
+      const ro = new ResizeObserver(() => {
+        const nextIsPortrait = isCompactContainer();
+        if (nextIsPortrait === lastIsPortrait) return;
+        lastIsPortrait = nextIsPortrait;
+        applySidePhones(nextIsPortrait);
+      });
+      ro.observe(rootEl);
+
+      tlRef.current = null;
+      entranceRef.current = null;
+      diveTweenRef.current = null;
+      quickRotYRef.current = null;
+      quickRotXRef.current = null;
+      hasDivedRef.current = false;
+
+      return () => {
+        ro.disconnect();
+        gsap.killTweensOf([
+          camEl,
+          rigEl,
+          leftPh,
+          rightPh,
+          centerPh,
+          popA,
+          popB,
+          ...slides,
+        ]);
+      };
+    }
+
+    const entrance = gsap.timeline({
+      defaults: { ease: "expo.out" },
+      paused: true,
+    });
+    entrance
+      .from(rigEl, { yPercent: 30, rotateX: 38, duration: 1.6 }, 0)
+      .from(
+        [leftPh, centerPh, rightPh],
+        { opacity: 0, z: -520, duration: 1.4, stagger: 0.09 },
+        0,
+      )
+      .from(
+        [popA, popB],
+        { opacity: 0, z: 0, scale: 0.7, duration: 1.1, stagger: 0.12 },
+        0.75,
+      );
+    entranceRef.current = entrance;
+
+    const ro = new ResizeObserver(() => {
+      const nextIsPortrait = isCompactContainer();
+      if (nextIsPortrait === lastIsPortrait) return;
+      lastIsPortrait = nextIsPortrait;
+
+      if (entrance.progress() >= 1) {
+        applySidePhones(nextIsPortrait);
+      } else {
+        gsap.set(leftPh, {
+          xPercent: nextIsPortrait ? -50 : -74,
+          rotateY: 24,
+        });
+        gsap.set(rightPh, {
+          xPercent: nextIsPortrait ? 50 : 74,
+          rotateY: -24,
+        });
+        entrance.eventCallback("onComplete", () => {
+          gsap.set(leftPh, { z: lastIsPortrait ? -150 : -90 });
+          gsap.set(rightPh, { z: lastIsPortrait ? -150 : -90 });
+        });
+      }
+    });
+    ro.observe(rootEl);
+
+    const v = 2.2;
+    const count = slides.length;
+    const tl = gsap.timeline({ repeat: -1, paused: true });
+
+    // 8.8s sway + floating badge bobbing matching diegogomes.nl ps(e)
+    tl.to(rigEl, { rotateY: 12, duration: v * 2, ease: "sine.inOut" }, 0)
+      .to(rigEl, { rotateY: -12, duration: v * 2, ease: "sine.inOut" }, v * 2)
+      .to(
+        popA,
+        {
+          yPercent: -10,
+          duration: v,
+          ease: "sine.inOut",
+          yoyo: true,
+          repeat: 3,
+        },
+        0,
+      )
+      .to(
+        popB,
+        {
+          yPercent: 12,
+          duration: v,
+          ease: "sine.inOut",
+          yoyo: true,
+          repeat: 3,
+        },
+        0,
+      )
+      .set(firstSlide, { zIndex: 1, xPercent: 0 }, 0)
+      .set(restSlides, { zIndex: 1, xPercent: 100 }, 0);
+
+    for (let y = 0; y < count; y += 1) {
+      const outgoing = slides[y];
+      const nextIdx = (y + 1) % count;
+      const incoming = slides[nextIdx];
+      const t = v * (y + 1) - 0.75;
+
+      tl.set(incoming, { zIndex: y + 2, xPercent: 100 }, t)
+        .to(incoming, { xPercent: 0, duration: 0.75, ease: "expo.inOut" }, t)
+        .to(outgoing, { xPercent: -30, duration: 0.75, ease: "expo.inOut" }, t)
+        .call(
+          () => {
+            labelEl.textContent = `KCB Portal / ${KCB_CENTER_SLIDES[nextIdx].caption}`;
+          },
+          undefined,
+          t + 0.4,
+        )
+        .set(outgoing, { xPercent: 100 }, t + 0.76);
+    }
+
+    tlRef.current = tl;
+
+    const quickRotY = gsap.quickTo(camEl, "rotationY", {
+      duration: 0.65,
+      ease: "power3.out",
+    });
+    const quickRotX = gsap.quickTo(camEl, "rotationX", {
+      duration: 0.65,
+      ease: "power3.out",
+    });
+    quickRotYRef.current = quickRotY;
+    quickRotXRef.current = quickRotX;
+
+    return () => {
+      ro.disconnect();
+      tl.kill();
+      entrance.kill();
+      diveTweenRef.current?.kill();
+      quickRotY.tween.kill();
+      quickRotX.tween.kill();
+      gsap.killTweensOf([
+        camEl,
+        rigEl,
+        leftPh,
+        rightPh,
+        centerPh,
+        popA,
+        popB,
+        ...slides,
+      ]);
+      tlRef.current = null;
+      entranceRef.current = null;
+      diveTweenRef.current = null;
+      quickRotYRef.current = null;
+      quickRotXRef.current = null;
+      hasDivedRef.current = false;
+    };
+  }, [variant, reducedMotion]);
+
+  useEffect(() => {
+    if (reducedMotion) return;
+    const tl = tlRef.current;
+    const entrance = entranceRef.current;
+    if (!tl) return;
+
+    if (active) {
+      if (entrance && entrance.progress() < 1) {
+        entrance.play();
+      }
+      tl.play();
+    } else {
+      if (entrance && entrance.progress() < 1) {
+        entrance.pause();
+      }
+      tl.pause();
+    }
+  }, [active, variant, reducedMotion]);
+
+  useEffect(() => {
+    if (reducedMotion) return;
+    const camEl = camRef.current;
+    if (!camEl) return;
+
+    if (!diving && !hasDivedRef.current) return;
+    if (diving) {
+      hasDivedRef.current = true;
+    }
+
+    diveTweenRef.current?.kill();
+    quickRotYRef.current?.tween.pause().invalidate();
+    quickRotXRef.current?.tween.pause().invalidate();
+
+    const tween = diving
+      ? gsap.to(camEl, {
+          rotationY: 0,
+          rotationX: -6,
+          duration: 0.9,
+          ease: "expo.out",
+          overwrite: "auto",
+        })
+      : gsap.to(camEl, {
+          rotationY: 0,
+          rotationX: 0,
+          duration: 0.8,
+          ease: "expo.out",
+          overwrite: "auto",
+        });
+
+    diveTweenRef.current = tween;
+
+    return () => {
+      tween.kill();
+      if (diveTweenRef.current === tween) {
+        diveTweenRef.current = null;
+      }
+    };
+  }, [diving, reducedMotion]);
+
+  const handlePointerMove = useCallback(
+    (event: ReactPointerEvent<HTMLDivElement>) => {
+      if (reducedMotion || diving || event.pointerType !== "mouse") return;
+      const rootEl = rootRef.current;
+      const rotY = quickRotYRef.current;
+      const rotX = quickRotXRef.current;
+      if (!rootEl || !rotY || !rotX) return;
+
+      if (diveTweenRef.current) {
+        diveTweenRef.current.kill();
+        diveTweenRef.current = null;
+      }
+
+      const rect = rootEl.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return;
+
+      const nx = Math.max(
+        -0.5,
+        Math.min(0.5, (event.clientX - rect.left) / rect.width - 0.5),
+      );
+      const ny = Math.max(
+        -0.5,
+        Math.min(0.5, (event.clientY - rect.top) / rect.height - 0.5),
+      );
+
+      rotY(nx * 32);
+      rotX(-ny * 18);
+    },
+    [reducedMotion, diving],
+  );
+
+  const handlePointerLeave = useCallback(() => {
+    if (reducedMotion || diving) return;
+    if (diveTweenRef.current) {
+      diveTweenRef.current.kill();
+      diveTweenRef.current = null;
+    }
+    quickRotYRef.current?.(0);
+    quickRotXRef.current?.(0);
+  }, [reducedMotion, diving]);
+
+  const imgLoading = variant === "hero" ? "eager" : "lazy";
+
+  return (
+    <div
+      ref={rootRef}
+      className={`reel reel--explore${variant === "hero" ? " is-hero" : ""}`}
+      onPointerMove={handlePointerMove}
+      onPointerLeave={handlePointerLeave}
+    >
+      <div ref={camRef} className="rx-cam" aria-hidden="true">
+        <div ref={rigRef} className="rx-rig">
+          {/* Left Tilted Phone */}
+          <div ref={leftPhRef} className="rx-ph rx-ph--l">
+            <div className="rx-scr">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src="/work/kcb/kcb-screen-5.png"
+                alt=""
+                draggable={false}
+                loading={imgLoading}
+                decoding="async"
+              />
+            </div>
+          </div>
+
+          {/* Right Tilted Phone */}
+          <div ref={rightPhRef} className="rx-ph rx-ph--r">
+            <div className="rx-scr">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src="/work/kcb/kcb-screen-2.png"
+                alt=""
+                draggable={false}
+                loading={imgLoading}
+                decoding="async"
+              />
+            </div>
+          </div>
+
+          {/* Center Hero Phone with 4 stacked animated slides */}
+          <div ref={centerPhRef} className="rx-ph rx-ph--c">
+            <div className="rx-scr">
+              {KCB_CENTER_SLIDES.map((slide, idx) => (
+                <div key={slide.src} className="rx-s">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={slide.src}
+                    alt=""
+                    draggable={false}
+                    loading={variant === "hero" || idx === 0 ? "eager" : "lazy"}
+                    decoding="async"
+                    className="block h-full w-full object-cover object-top"
+                  />
                 </div>
               ))}
             </div>
           </div>
-          <div className="v3-mono text-[8px] text-[#A4A2A9]/70">
-            63 PROVINCES SYNCED
-          </div>
-        </div>
 
-        {/* Center Hero Device: Ministry of Health Licensed Registry */}
-        <div className="relative z-20 flex h-[275px] w-[198px] shrink-0 flex-col justify-between overflow-hidden rounded-[26px] border-2 border-[#A5F3FC]/45 bg-[#0D1017] p-3.5 shadow-[0_28px_80px_rgba(0,0,0,0.92)] sm:h-[310px] sm:w-[218px] lg:h-[340px] lg:w-[238px]">
-          <div>
-            <div className="mx-auto mb-3 h-1.5 w-14 rounded-full bg-[#EDECF1]/20" />
-            <div className="flex items-center justify-between">
-              <div>
-                <div className="v3-mono text-[8px] tracking-[0.16em] text-[#A5F3FC]">
-                  MOH PORTAL · VN
+          {/* Elevated Floating Card A — Ministry of Health National Coverage */}
+          <div ref={popARef} className="rx-pop rx-pop--a">
+            <div className="flex items-center gap-[clamp(6px,calc(var(--pw,180px)*0.05),12px)]">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src="/work/kcb/moh-logo.svg"
+                alt=""
+                draggable={false}
+                className="shrink-0 object-contain"
+                style={{
+                  width: "max(20px, calc(var(--pw) * 0.16))",
+                  height: "max(20px, calc(var(--pw) * 0.16))",
+                }}
+              />
+              <div className="min-w-0 leading-tight">
+                <div className="v3-mono text-[clamp(9px,calc(var(--pw,180px)*0.044),11px)] tracking-[0.1em] text-[#A5F3FC] uppercase whitespace-nowrap">
+                  MOH VIETNAM
                 </div>
-                <div className="mt-0.5 text-sm font-black tracking-tight text-[#EDECF1]">
-                  Facility Lookup
+                <div className="mt-0.5 text-[clamp(11px,calc(var(--pw,180px)*0.068),16px)] font-bold tracking-[-0.02em] text-[#EDECF1] whitespace-nowrap">
+                  63+ Provinces
                 </div>
               </div>
-              <span className="v3-mono rounded-full border border-[#A5F3FC]/40 bg-[#A5F3FC]/15 px-2 py-0.5 text-[8px] font-bold text-[#A5F3FC]">
-                63+
+            </div>
+          </div>
+
+          {/* Elevated Floating Card B — RxJS · PrimeNG Verification Progress */}
+          <div ref={popBRef} className="rx-pop rx-pop--b">
+            <div className="flex items-center justify-between gap-[clamp(6px,calc(var(--pw,180px)*0.06),14px)]">
+              <span className="v3-mono text-[clamp(9px,calc(var(--pw,180px)*0.044),11px)] tracking-[0.08em] text-[#A4A2A9] uppercase whitespace-nowrap">
+                RxJS · PrimeNG
               </span>
+              <span className="size-[clamp(5px,calc(var(--pw,180px)*0.032),7px)] shrink-0 rounded-full bg-[#4bd865]" />
             </div>
-
-            {/* Search bar */}
-            <div className="v3-mono mt-3 flex items-center justify-between rounded border border-[#EDECF1]/15 bg-[#05070B] px-2.5 py-1.5 text-[8px] text-[#A4A2A9]">
-              <span>thongtinkcb.gov.vn</span>
-              <span className="text-[#A5F3FC]">⌕</span>
+            <div className="mt-0.5 text-[clamp(11px,calc(var(--pw,180px)*0.068),16px)] font-bold tracking-[-0.02em] text-[#EDECF1] whitespace-nowrap">
+              99.8% Verified
             </div>
-
-            {/* Facility rows */}
-            <div className="mt-3 space-y-2">
-              {facilities.map((fac, idx) => {
-                const isSelected = idx === focusIdx;
-                return (
-                  <div
-                    key={fac.code}
-                    className={`rounded-lg border p-2 transition-all duration-500 ${
-                      isSelected
-                        ? "border-[#A5F3FC]/60 bg-[#A5F3FC]/12"
-                        : "border-[#EDECF1]/10 bg-[#080A0F]"
-                    }`}
-                  >
-                    <div className="flex items-center justify-between">
-                      <span className="text-[11px] font-bold text-[#EDECF1]">
-                        {fac.name}
-                      </span>
-                      <span className="size-1.5 rounded-full bg-emerald-400" />
-                    </div>
-                    <div className="v3-mono mt-0.5 flex items-center justify-between text-[8px] text-[#A4A2A9]">
-                      <span>{fac.city}</span>
-                      <span className="text-[#A5F3FC]">{fac.code}</span>
-                    </div>
-                  </div>
-                );
-              })}
+            <div className="mt-[clamp(4px,calc(var(--pw,180px)*0.035),8px)] h-[clamp(3px,calc(var(--pw,180px)*0.022),5px)] w-full overflow-hidden rounded-full bg-[#EDECF1]/14">
+              <div className="h-full w-[94%] rounded-full bg-[#4bd865]" />
             </div>
-          </div>
-
-          <div className="v3-mono flex items-center justify-between border-t border-[#EDECF1]/10 pt-2 text-[8px] text-[#A4A2A9]">
-            <span>ANGULAR + PRIMENG</span>
-            <span className="text-emerald-400">VERIFIED</span>
-          </div>
-        </div>
-
-        {/* Right Tilted Device: License Telemetry & Inspector */}
-        <div
-          style={{
-            transform: hovered
-              ? "translateX(-14%) rotateY(-16deg) scale(0.87)"
-              : "translateX(-20%) rotateY(-20deg) scale(0.85)",
-          }}
-          className="hidden h-[250px] w-[158px] shrink-0 overflow-hidden rounded-[22px] border border-[#EDECF1]/18 bg-[#0B0D12] p-3 shadow-2xl transition-transform duration-700 sm:flex sm:flex-col sm:justify-between lg:h-[290px] lg:w-[178px]"
-        >
-          <div>
-            <div className="mx-auto mb-2.5 h-1 w-10 rounded-full bg-[#EDECF1]/15" />
-            <div className="v3-mono text-[8px] tracking-[0.14em] text-[#A5F3FC]">
-              PRIMENG GRID
-            </div>
-            <div className="mt-1 text-xs font-bold text-[#EDECF1]">
-              License Audit
-            </div>
-            <div className="mt-3 rounded border border-emerald-400/30 bg-emerald-400/10 p-2 text-center">
-              <div className="text-lg font-black text-emerald-300">99.8%</div>
-              <div className="v3-mono text-[7px] text-[#A4A2A9]">
-                INDEX ACCURACY
-              </div>
-            </div>
-            <div className="mt-2.5 space-y-1.5">
-              <div className="h-1.5 w-full rounded bg-[#EDECF1]/10">
-                <div className="h-full w-4/5 rounded bg-[#A5F3FC]" />
-              </div>
-              <div className="h-1.5 w-full rounded bg-[#EDECF1]/10">
-                <div className="h-full w-3/5 rounded bg-[#A5F3FC]/70" />
-              </div>
-            </div>
-          </div>
-          <div className="v3-mono text-[8px] text-[#A4A2A9]/70">
-            GOVTECH REGISTRY
           </div>
         </div>
       </div>
 
-      {/* Bottom-left live caption */}
-      <div className="v3-mono pointer-events-none absolute bottom-3.5 left-4 z-30 border border-[#EDECF1]/16 bg-[#08060D]/85 px-2.5 py-1 text-[10px] tracking-[0.12em] text-[#EDECF1]/85 backdrop-blur-sm">
-        KCB Portal / National Registry
-      </div>
+      <span ref={labelRef} className="reel-label v3-mono" aria-hidden="true">
+        KCB Portal / Trang chủ &amp; Tra cứu
+      </span>
     </div>
   );
 }
@@ -800,17 +1772,46 @@ function EcommerceAiReel({ hovered }: { hovered: boolean }) {
   );
 }
 
-export function V3WorkReel({ project, hovered }: V3WorkReelProps) {
+export function V3WorkReel({
+  project,
+  hovered,
+  variant = "card",
+  diving = false,
+}: V3WorkReelProps) {
   switch (project.slug) {
     case "doctor-workspace":
-      return <DoctorWorkspaceReel hovered={hovered} />;
+      return (
+        <DoctorWorkspaceReel
+          hovered={hovered}
+          variant={variant}
+          diving={diving}
+        />
+      );
     case "y360":
-      return <Y360BrowserReel hovered={hovered} />;
+      return (
+        <Y360BrowserReel
+          hovered={hovered}
+          variant={variant}
+          diving={diving}
+        />
+      );
     case "kcb-portal":
-      return <KcbMultiDeviceReel hovered={hovered} />;
+      return (
+        <KcbMultiDeviceReel
+          hovered={hovered}
+          variant={variant}
+          diving={diving}
+        />
+      );
     case "ecommerce-ai":
       return <EcommerceAiReel hovered={hovered} />;
     default:
-      return <DoctorWorkspaceReel hovered={hovered} />;
+      return (
+        <DoctorWorkspaceReel
+          hovered={hovered}
+          variant={variant}
+          diving={diving}
+        />
+      );
   }
 }

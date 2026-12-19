@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
+import { type RefObject, useEffect, useId, useRef, useState } from "react";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { SplitText } from "gsap/SplitText";
@@ -90,6 +90,13 @@ export function DecryptedText({
 
   const runDecrypt = () => {
     cancelAnimationFrame(rafRef.current);
+    if (
+      typeof window !== "undefined" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    ) {
+      rafRef.current = requestAnimationFrame(() => setDisplay(text));
+      return;
+    }
     const start = performance.now();
     const duration = Math.min(700, 220 + text.length * 16);
 
@@ -347,13 +354,21 @@ export function CurvedLoop({
 /* -----------------------------------------------------------
    6. Global Magnet Binding Hook (React Bits Magnet via GSAP)
    ----------------------------------------------------------- */
-export function useMagnetBindings(refreshKey?: string | boolean) {
+export function useMagnetBindings(
+  refreshKey?: string | boolean,
+  containerRef?: RefObject<HTMLElement | null>
+) {
   useEffect(() => {
-    if (!window.matchMedia("(hover: hover) and (pointer: fine)").matches) {
+    if (
+      !window.matchMedia("(hover: hover) and (pointer: fine)").matches ||
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    ) {
       return;
     }
     const els = Array.from(
-      document.querySelectorAll<HTMLElement>("[data-magnetic]")
+      (containerRef?.current ?? document).querySelectorAll<HTMLElement>(
+        "[data-magnetic]"
+      )
     );
 
     const cleanups = els.map((el) => {
@@ -384,5 +399,5 @@ export function useMagnetBindings(refreshKey?: string | boolean) {
     });
 
     return () => cleanups.forEach((fn) => fn());
-  }, [refreshKey]);
+  }, [refreshKey, containerRef]);
 }

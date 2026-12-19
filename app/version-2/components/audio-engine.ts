@@ -618,6 +618,199 @@ class SoundEngine {
   public playGlitchBurst() {
     this.playIntroBeat(4);
   }
+
+  private sanitizeParticleFreq(freq: number): number {
+    return Number.isFinite(freq) && freq >= 80 && freq <= 4000 ? freq : 523.25;
+  }
+
+  private triggerOneShotTone(
+    ctx: AudioContext,
+    masterGain: GainNode,
+    opts: {
+      type: OscillatorType;
+      freqStart: number;
+      freqEnd?: number;
+      freqRampDuration?: number;
+      startOffset: number;
+      attack: number;
+      decayEnd: number;
+      stopOffset: number;
+      peakGain: number;
+      wet: boolean;
+    }
+  ) {
+    const start = ctx.currentTime + opts.startOffset;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = opts.type;
+    osc.frequency.setValueAtTime(opts.freqStart, start);
+    if (opts.freqEnd !== undefined && opts.freqEnd !== opts.freqStart) {
+      osc.frequency.exponentialRampToValueAtTime(
+        Math.max(20, opts.freqEnd),
+        start + (opts.freqRampDuration ?? opts.decayEnd)
+      );
+    }
+
+    gain.gain.setValueAtTime(0.0001, start);
+    gain.gain.linearRampToValueAtTime(opts.peakGain, start + opts.attack);
+    gain.gain.exponentialRampToValueAtTime(0.0001, start + opts.decayEnd);
+
+    osc.connect(gain);
+    gain.connect(masterGain);
+    if (opts.wet && this.reverbNode) {
+      gain.connect(this.reverbNode);
+    }
+    osc.start(start);
+    osc.stop(start + opts.stopOffset);
+  }
+
+  /** Crystalline particle brush grain with optional velocity-reactive airy whoosh */
+  public playParticleGrain({
+    frequencyHz,
+    intensity,
+    speed,
+    withWhoosh = false,
+  }: {
+    frequencyHz: number;
+    intensity: number;
+    speed: number;
+    withWhoosh?: boolean;
+  }): void {
+    if (!this.enabled) return;
+    const ctx = this.ensureContext();
+    if (!ctx || !this.masterGain) return;
+
+    const baseFreq = this.sanitizeParticleFreq(frequencyHz);
+    const int = Number.isFinite(intensity)
+      ? Math.min(1, Math.max(0.05, intensity))
+      : 0.4;
+    const spd = Number.isFinite(speed) ? Math.min(1, Math.max(0, speed)) : 0.3;
+    const primaryDecay = 0.14 + int * 0.08;
+
+    // Primary crystalline grain
+    this.triggerOneShotTone(ctx, this.masterGain, {
+      type: "sine",
+      freqStart: baseFreq,
+      freqEnd: baseFreq * 1.008,
+      freqRampDuration: 0.13,
+      startOffset: 0,
+      attack: 0.008,
+      decayEnd: primaryDecay,
+      stopOffset: primaryDecay + 0.02,
+      peakGain: 0.032 + int * 0.045,
+      wet: true,
+    });
+
+    // Harmonic sparkle overtone (fifth harmonic)
+    this.triggerOneShotTone(ctx, this.masterGain, {
+      type: "triangle",
+      freqStart: baseFreq * 1.5,
+      startOffset: 0,
+      attack: 0.006,
+      decayEnd: 0.09,
+      stopOffset: 0.11,
+      peakGain: 0.012 + int * 0.018,
+      wet: true,
+    });
+
+    if (withWhoosh) {
+      const now = ctx.currentTime;
+      const duration = 0.095;
+      const sampleCount = Math.max(1, Math.floor(ctx.sampleRate * duration));
+      const buffer = ctx.createBuffer(1, sampleCount, ctx.sampleRate);
+      const data = buffer.getChannelData(0);
+      for (let i = 0; i < sampleCount; i++) {
+        data[i] = Math.random() * 2 - 1;
+      }
+
+      const src = ctx.createBufferSource();
+      src.buffer = buffer;
+
+      const filter = ctx.createBiquadFilter();
+      filter.type = "bandpass";
+      filter.frequency.setValueAtTime(900 + spd * 1400, now);
+      filter.frequency.exponentialRampToValueAtTime(
+        420 + spd * 600,
+        now + duration
+      );
+      filter.Q.value = 1.8;
+
+      const gain = ctx.createGain();
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.linearRampToValueAtTime(0.018 + spd * 0.032, now + 0.01);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+
+      src.connect(filter);
+      filter.connect(gain);
+      gain.connect(this.masterGain);
+      if (this.reverbNode) {
+        gain.connect(this.reverbNode);
+      }
+      src.start(now);
+      src.stop(now + 0.12);
+    }
+  }
+
+  /** Click/tap shockwave sub-pulse + 3-note staggered A-minor9 shimmer */
+  public playParticleBurst(chordHz: readonly [number, number, number]): void {
+    if (!this.enabled) return;
+    const ctx = this.ensureContext();
+    if (!ctx || !this.masterGain) return;
+
+    // Warm tactile sub-pulse
+    this.triggerOneShotTone(ctx, this.masterGain, {
+      type: "sine",
+      freqStart: 135,
+      freqEnd: 58,
+      freqRampDuration: 0.16,
+      startOffset: 0,
+      attack: 0.006,
+      decayEnd: 0.16,
+      stopOffset: 0.18,
+      peakGain: 0.12,
+      wet: false,
+    });
+
+    // 3-note staggered A-minor9 shimmer
+    for (let idx = 0; idx < chordHz.length; idx++) {
+      const freq = this.sanitizeParticleFreq(chordHz[idx]);
+      this.triggerOneShotTone(ctx, this.masterGain, {
+        type: idx === 0 ? "sine" : "triangle",
+        freqStart: freq,
+        startOffset: idx * 0.032,
+        attack: 0.012,
+        decayEnd: 0.48,
+        stopOffset: 0.51,
+        peakGain: Math.max(0.01, 0.068 - idx * 0.01),
+        wet: true,
+      });
+    }
+  }
+
+  /** Quiet 2-note crystalline lock cue when particles settle into formation */
+  public playParticleSettle(): void {
+    if (!this.enabled) return;
+    const ctx = this.ensureContext();
+    if (!ctx || !this.masterGain) return;
+
+    const notes = [
+      { freq: 659.25, offset: 0, gain: 0.048 }, // E5
+      { freq: 987.77, offset: 0.055, gain: 0.036 }, // B5
+    ];
+
+    for (const note of notes) {
+      this.triggerOneShotTone(ctx, this.masterGain, {
+        type: "sine",
+        freqStart: note.freq,
+        startOffset: note.offset,
+        attack: 0.012,
+        decayEnd: 0.36,
+        stopOffset: 0.39,
+        peakGain: note.gain,
+        wet: true,
+      });
+    }
+  }
 }
 
 export const soundEngine = new SoundEngine();

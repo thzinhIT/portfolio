@@ -12,12 +12,50 @@ import { V3WorkReel } from "./v3-work-reels";
  * array whenever ready. Any `null` slot renders a sleek editorial frame.
  */
 export const WORK_GALLERY_IMAGES: Record<string, Array<string | null>> = {
-  youmed: [null, null, null, null, null, null],
+  youmed: [
+    "/work/youmed-1.png",
+    "/work/youmed-2.png",
+    "/work/youmed-3.png",
+    "/work/youmed-4.png",
+    "/work/youmed-5.png",
+  ],
   "doctor-workspace": [null, null, null, null, null],
   y360: [null, null, null, null, null],
   "kcb-portal": [null, null, null, null, null],
   "ecommerce-ai": [null, null, null, null, null],
 };
+
+const YOUMED_SLIDE_META: ReadonlyArray<{
+  label: string;
+  sublabel: string;
+  dimensions: string;
+}> = [
+  {
+    label: "YouMed · Home & Triage",
+    sublabel: "Symptom routing & specialty search",
+    dimensions: "784 × 1392",
+  },
+  {
+    label: "YouMed · Hospital Booking",
+    sublabel: "Official hospital queue slots",
+    dimensions: "784 × 1392",
+  },
+  {
+    label: "YouMed · Doctor Discovery",
+    sublabel: "Verified profiles & credentials",
+    dimensions: "784 × 1392",
+  },
+  {
+    label: "YouMed · Video Consult",
+    sublabel: "Real-time telemedicine visits",
+    dimensions: "784 × 1392",
+  },
+  {
+    label: "YouMed · Pharmacy Store",
+    sublabel: "Prescriptions & health essentials",
+    dimensions: "784 × 1392",
+  },
+];
 
 interface V3WorkShowcaseProps {
   project: CaseStudy;
@@ -150,6 +188,17 @@ export function V3WorkShowcase({
   const flexSlides = useMemo<FlexCarouselSlide[]>(
     () =>
       slots.map((src, idx) => {
+        if (project.slug === "youmed") {
+          const meta = YOUMED_SLIDE_META[idx % YOUMED_SLIDE_META.length];
+          return {
+            src,
+            label: meta.label,
+            sublabel: meta.sublabel,
+            metric:
+              idx === 0 ? metric.statValue : String(idx + 1).padStart(2, "0"),
+            dimensions: meta.dimensions,
+          };
+        }
         const node = project.diagramNodes[idx % project.diagramNodes.length];
         return {
           src,
@@ -158,7 +207,7 @@ export function V3WorkShowcase({
           metric: idx === 0 ? metric.statValue : String(idx + 1).padStart(2, "0"),
         };
       }),
-    [slots, project.diagramNodes, metric.statValue]
+    [slots, project.slug, project.diagramNodes, metric.statValue]
   );
 
   const shortName = project.title.split("—")[0].trim();
@@ -276,52 +325,56 @@ export function V3WorkShowcase({
         {isFlexCarousel ? (
           <div
             ref={tiltRef}
+            data-figma-frame=""
             onPointerEnter={handleStageEnter}
             onPointerMove={handleStagePointerMove}
             onPointerLeave={handleStageLeave}
-            className={`group relative overflow-hidden border bg-[radial-gradient(ellipse_at_50%_0%,rgba(180,161,251,0.16),rgba(12,8,21,0.96)_58%,#040306_100%)] transition-[border-color,box-shadow] duration-500 will-change-transform ${
+            role="button"
+            tabIndex={0}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" || e.key === " ") {
+                e.preventDefault();
+                onSoundClick?.();
+                onOpenCase(project.slug);
+              }
+            }}
+            aria-label={`Open ${project.title} case study`}
+            className={`group relative h-[340px] w-full overflow-hidden border bg-[#08060D] transition-[border-color,box-shadow] duration-500 will-change-transform sm:h-[410px] lg:h-[min(66vh,43vw)] ${
               isMediaHovered
-                ? "border-[#B4A1FB]/65 shadow-[0_0_52px_rgba(180,161,251,0.18)]"
-                : "border-[#EDECF1]/12"
+                ? "border-[#EDECF1]/65 shadow-[0_0_52px_rgba(180,161,251,0.18)]"
+                : "border-[#EDECF1]/16"
             }`}
           >
             {/* Cursor-tracking lavender spotlight */}
             <div
               ref={spotlightRef}
-              className={`pointer-events-none absolute inset-0 z-10 transition-opacity duration-300 ${
+              className={`pointer-events-none absolute inset-0 z-20 transition-opacity duration-300 ${
                 isMediaHovered ? "opacity-100" : "opacity-0"
               }`}
               aria-hidden="true"
             />
 
-            <div
-              className={`transition-transform duration-500 ease-out ${
-                isMediaHovered ? "scale-[1.015]" : "scale-100"
-              }`}
-            >
-              <V3FlexCarousel
-                slides={flexSlides}
-                accentColor={metric.tint}
-                hovered={isMediaHovered}
-                onActiveChange={setActiveSlot}
-              />
-            </div>
-
-            {/* Subtle glossy dark-floor reflection fade */}
-            <div
-              className="pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-[#040306] via-[#040306]/70 to-transparent"
-              aria-hidden="true"
+            <V3FlexCarousel
+              slides={flexSlides}
+              accentColor={metric.tint}
+              hovered={isMediaHovered}
+              variant="card"
+              onActiveChange={setActiveSlot}
+              onCardClick={() => {
+                onSoundClick?.();
+                onOpenCase(project.slug);
+              }}
             />
 
-            {/* Bottom-left live frame counter + interaction hint */}
-            <div className="v3-mono pointer-events-none absolute inset-x-4 bottom-3 z-10 flex items-center justify-between text-[10px] tracking-[0.12em] text-[#A4A2A9]/80">
-              <span>
-                {shortName} / screen {String(activeSlot + 1).padStart(2, "0")}{" "}
-                of {String(slots.length).padStart(2, "0")}
-              </span>
-              <span className="hidden text-[9px] tracking-[0.16em] text-[#A4A2A9]/60 uppercase sm:inline">
-                DRAG · CLICK TO FOCUS
-              </span>
+            {/* Bottom-left live reel stage caption matching Items 02-05 */}
+            <div className="v3-mono pointer-events-none absolute bottom-3.5 left-4 z-30 border border-[#EDECF1]/16 bg-[#08060D]/85 px-2.5 py-1 text-[10px] tracking-[0.12em] text-[#EDECF1]/85 backdrop-blur-sm">
+              {shortName} / screen {String(activeSlot + 1).padStart(2, "0")} of{" "}
+              {String(slots.length).padStart(2, "0")}
+            </div>
+
+            {/* Subtle bottom-right desktop interaction hint */}
+            <div className="v3-mono pointer-events-none absolute right-4 bottom-3.5 z-30 hidden text-[9px] tracking-[0.16em] text-[#A4A2A9]/65 uppercase sm:inline">
+              DRAG · CLICK TO OPEN
             </div>
           </div>
         ) : (

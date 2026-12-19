@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { soundEngine } from "@/app/version-2/components/audio-engine";
@@ -27,6 +27,10 @@ import {
 import { V3WorkModal } from "./components/v3-work-modal";
 import { V3WorkShowcase } from "./components/v3-work-showcase";
 import { V3_CHAPTERS, type V3Chapter } from "./data/v3-data";
+import {
+  isCaseStudySlug,
+  parseCaseSlugFromSearch,
+} from "./data/v3-case-studies";
 
 gsap.registerPlugin(ScrollTrigger);
 
@@ -43,8 +47,21 @@ const WORK_SHEET_TINTS: Record<string, string> = {
   "doctor-workspace": "rgb(8 12 30 / 0.995)",
   y360: "rgb(14 11 20 / 0.995)",
   "kcb-portal": "rgb(15 15 18 / 0.995)",
-  "ecommerce-ai": "rgb(12 19 14 / 0.995)",
+  // "ecommerce-ai": "rgb(12 19 14 / 0.995)",
 };
+
+// Selected Work visible slugs (item cuối tạm ẩn bằng comment, không xóa dữ liệu)
+const VISIBLE_WORK_SLUGS: readonly string[] = [
+  "youmed",
+  "doctor-workspace",
+  "y360",
+  "kcb-portal",
+  // "ecommerce-ai",
+];
+
+const SELECTED_WORK_ITEMS = CASE_STUDIES.filter((project) =>
+  VISIBLE_WORK_SLUGS.includes(project.slug)
+);
 
 const clamp01 = (v: number) => (v < 0 ? 0 : v > 1 ? 1 : v);
 
@@ -90,14 +107,17 @@ export default function Version3Page() {
   const workCurtainRef = useRef<HTMLDivElement | null>(null);
   const workStackRef = useRef<HTMLDivElement | null>(null);
 
-  const activeStudy = useMemo(
-    () => CASE_STUDIES.find((c) => c.slug === activeSlug) ?? null,
-    [activeSlug]
-  );
-
-  // Show intro once per browser session unless user replays from HUD
+  // On mount, sync sound preference & ?case=<slug> from URL; show intro once per session if no direct case study is open
   useEffect(() => {
     const raf = requestAnimationFrame(() => {
+      setSoundOn(soundEngine.isEnabled());
+
+      const initialCase = parseCaseSlugFromSearch(window.location.search);
+      if (initialCase) {
+        setActiveSlug(initialCase);
+        return;
+      }
+
       try {
         if (!sessionStorage.getItem("v3_intro_seen")) {
           setIntroOpen(true);
@@ -108,6 +128,29 @@ export default function Version3Page() {
     });
     return () => cancelAnimationFrame(raf);
   }, []);
+
+  const handleSelectCase = useCallback((slug: string | null) => {
+    const normalized = slug && isCaseStudySlug(slug) ? slug : null;
+    setActiveSlug(normalized);
+
+    try {
+      const url = new URL(window.location.href);
+      if (normalized) {
+        url.searchParams.set("case", normalized);
+      } else {
+        url.searchParams.delete("case");
+      }
+      const nextUrl = `${url.pathname}${url.search}${url.hash}`;
+      window.history.replaceState(null, "", nextUrl);
+    } catch {
+      // ignore history errors
+    }
+  }, []);
+
+  const handleCloseCase = useCallback(
+    () => handleSelectCase(null),
+    [handleSelectCase]
+  );
 
   const handleFinishIntro = useCallback(() => {
     setIntroOpen(false);
@@ -129,7 +172,7 @@ export default function Version3Page() {
   const { scrollToTarget, jumpToTarget } = useV3ScrollDirector({
     onChapterChange: handleChapterChange,
     onProgress: handleProgress,
-    locked: introOpen,
+    locked: introOpen || Boolean(activeSlug),
   });
 
   useEffect(() => {
@@ -967,7 +1010,7 @@ export default function Version3Page() {
                   aria-label="Jump to a project"
                   className="v3-mono mt-12 flex flex-wrap items-center justify-between gap-x-6 gap-y-3 border-y border-[#EDECF1]/12 py-5 text-[11px] tracking-[0.16em] uppercase"
                 >
-                  {CASE_STUDIES.map((p) => (
+                  {SELECTED_WORK_ITEMS.map((p) => (
                     <li key={p.slug}>
                       <button
                         type="button"
@@ -990,7 +1033,7 @@ export default function Version3Page() {
 
               {/* Sticky Stacking Full-Screen Project Sheets (Desktop >= 1024px) */}
               <div ref={workStackRef} className="relative mt-6">
-                {CASE_STUDIES.map((project, idx) => (
+                {SELECTED_WORK_ITEMS.map((project, idx) => (
                   <Fragment key={project.slug}>
                     {/* Non-sticky flow anchor so Project Jump Index always scrolls accurately */}
                     <span
@@ -1020,8 +1063,8 @@ export default function Version3Page() {
                       <div className="relative z-10 mx-auto max-w-[1440px] px-6 sm:px-11">
                         <V3WorkShowcase
                           project={project}
-                          total={CASE_STUDIES.length}
-                          onOpenCase={(slug) => setActiveSlug(slug)}
+                          total={SELECTED_WORK_ITEMS.length}
+                          onOpenCase={(slug) => handleSelectCase(slug)}
                           onSoundClick={() => soundEngine.playClick()}
                         />
                       </div>
@@ -1043,7 +1086,7 @@ export default function Version3Page() {
            ===================================================== */}
         <V3Services
           onHoverSound={() => soundEngine.playClick()}
-          onOpenCase={(slug) => setActiveSlug(slug)}
+          onOpenCase={(slug) => handleSelectCase(slug)}
         />
 
         {/* =====================================================
@@ -1058,9 +1101,11 @@ export default function Version3Page() {
       </main>
 
       <V3WorkModal
-        study={activeStudy}
-        onClose={() => setActiveSlug(null)}
-        onSelectSlug={(slug) => setActiveSlug(slug)}
+        slug={activeSlug}
+        soundOn={soundOn}
+        onToggleSound={handleToggleSound}
+        onClose={handleCloseCase}
+        onSelectSlug={handleSelectCase}
       />
     </div>
   );

@@ -6,6 +6,7 @@ import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { soundEngine } from "@/app/version-2/components/audio-engine";
 import { CONTACT_DATA } from "@/app/version-2/data/v2-portfolio";
 import { FlipText } from "./flip-text";
+import { SignatureAudioController, normalizeX } from "./signature-sound";
 import { SplitTextReveal } from "./v3-text-fx";
 
 gsap.registerPlugin(ScrollTrigger);
@@ -451,11 +452,38 @@ export function V3ContactSignature({ onBackToTop }: V3ContactSignatureProps) {
     document.fonts?.ready.then(updateMeasure);
     window.addEventListener("resize", updateMeasure);
 
+    const sigAudio = new SignatureAudioController();
+
+    const onVisibilityChange = () => {
+      if (document.hidden) sigAudio.reset();
+    };
+    document.addEventListener("visibilitychange", onVisibilityChange);
+
+    let onVisualBurst: ((clientX: number, clientY: number) => void) | null =
+      null;
+    const onClick = (e: MouseEvent) => {
+      const rect = nameEl.getBoundingClientRect();
+      const normX = normalizeX(e.clientX, rect.left, rect.width);
+      const burst = sigAudio.evaluateBurst({
+        nowMs: performance.now(),
+        normX,
+        hidden: document.hidden,
+      });
+      if (burst) {
+        soundEngine.playParticleBurst(burst.chordHz);
+      }
+      onVisualBurst?.(e.clientX, e.clientY);
+    };
+    nameEl.addEventListener("click", onClick);
+
     const reduced = window.matchMedia(
       "(prefers-reduced-motion: reduce)"
     ).matches;
     if (reduced) {
       return () => {
+        sigAudio.reset();
+        document.removeEventListener("visibilitychange", onVisibilityChange);
+        nameEl.removeEventListener("click", onClick);
         window.removeEventListener("resize", updateMeasure);
       };
     }
@@ -501,7 +529,28 @@ export function V3ContactSignature({ onBackToTop }: V3ContactSignatureProps) {
     }, lockup);
 
     if (!finePointer) {
+      onVisualBurst = () => {
+        if (!chars.length) return;
+        gsap.fromTo(
+          chars,
+          { scale: 1, opacity: 1 },
+          {
+            scale: 1.07,
+            opacity: 0.72,
+            duration: 0.16,
+            yoyo: true,
+            repeat: 1,
+            ease: "power2.out",
+            stagger: { amount: 0.18, from: "center" },
+            overwrite: "auto",
+          }
+        );
+      };
       return () => {
+        sigAudio.reset();
+        gsap.killTweensOf(chars);
+        document.removeEventListener("visibilitychange", onVisibilityChange);
+        nameEl.removeEventListener("click", onClick);
         window.removeEventListener("resize", updateMeasure);
         ctx.revert();
       };
@@ -516,10 +565,15 @@ export function V3ContactSignature({ onBackToTop }: V3ContactSignatureProps) {
     if (!pCtx) {
       canvas.remove();
       return () => {
+        sigAudio.reset();
+        document.removeEventListener("visibilitychange", onVisibilityChange);
+        nameEl.removeEventListener("click", onClick);
         window.removeEventListener("resize", updateMeasure);
         ctx.revert();
       };
     }
+
+    let disposed = false;
 
     let cw = 0;
     let ch = 0;
@@ -672,14 +726,26 @@ export function V3ContactSignature({ onBackToTop }: V3ContactSignatureProps) {
     };
 
     const renderForm = (progress: number, force = false) => {
+      if (disposed) return;
       if (progress >= 0.985) {
         lastFormP = 1;
+        const wasForming = forming;
         if (forming) {
           forming = false;
           nameEl.classList.remove("is-forming");
           settledDots = false;
         }
         drawSettled();
+        if (
+          sigAudio.evaluateSettle({
+            nowMs: performance.now(),
+            wasForming,
+            isSettled: true,
+            hidden: document.hidden,
+          })
+        ) {
+          soundEngine.playParticleSettle();
+        }
         return;
       }
       if (
@@ -774,6 +840,7 @@ export function V3ContactSignature({ onBackToTop }: V3ContactSignatureProps) {
 
       buf32.fill(0);
       let moving = 0;
+      let interacted = 0;
       for (let i = 0; i < count; i++) {
         const dx = px[i] - mx;
         const dy = py[i] - my;
@@ -784,6 +851,7 @@ export function V3ContactSignature({ onBackToTop }: V3ContactSignatureProps) {
           const f2 = f * f;
           vx[i] += velX * f2 * 0.34 + (dx / dist) * f * 1.1;
           vy[i] += velY * f2 * 0.34 + (dy / dist) * f * 1.1;
+          interacted++;
         }
         vx[i] = (vx[i] + (tx[i] - px[i]) * 0.045) * 0.925;
         vy[i] = (vy[i] + (ty[i] - py[i]) * 0.045) * 0.925;
@@ -803,6 +871,21 @@ export function V3ContactSignature({ onBackToTop }: V3ContactSignatureProps) {
         for (let oy = 0; oy < sz; oy++) {
           const row = (iy + oy) * cw + ix;
           for (let ox = 0; ox < sz; ox++) buf32[row + ox] = col;
+        }
+      }
+
+      if (active && interacted > 0) {
+        const pointerSpeedPx = Math.hypot(velX, velY);
+        const normX = normalizeX(ptrX, rect.left, rect.width);
+        const grain = sigAudio.evaluateBrush({
+          nowMs: performance.now(),
+          normX,
+          pointerSpeedPx,
+          displacedCount: interacted,
+          hidden: document.hidden,
+        });
+        if (grain) {
+          soundEngine.playParticleGrain(grain);
         }
       }
 
@@ -826,6 +909,37 @@ export function V3ContactSignature({ onBackToTop }: V3ContactSignatureProps) {
       gsap.ticker.add(stepPhysics);
     };
 
+    const applyShockwave = (clientX: number, clientY: number) => {
+      startPhysics();
+      if (!physicsOn || !built) return;
+      const rect = nameEl.getBoundingClientRect();
+      leftOff = rect.left - padX;
+      topOff = rect.top - padY;
+      const cx = clientX - leftOff;
+      const cy = clientY - topOff;
+      const shockRad = Math.max(140, lastFs * 0.95);
+      const shockRad2 = shockRad * shockRad;
+      idleFrames = 0;
+
+      for (let i = 0; i < count; i++) {
+        const dx = px[i] - cx;
+        const dy = py[i] - cy;
+        const d2 = dx * dx + dy * dy;
+        if (d2 >= shockRad2) continue;
+        const dist = Math.sqrt(d2);
+        if (dist < 0.01) {
+          const angle = Math.random() * Math.PI * 2;
+          vx[i] += Math.cos(angle) * 6;
+          vy[i] += Math.sin(angle) * 6;
+        } else {
+          const impulse = (1 - dist / shockRad) * 14;
+          vx[i] += (dx / dist) * impulse;
+          vy[i] += (dy / dist) * impulse;
+        }
+      }
+    };
+    onVisualBurst = applyShockwave;
+
     const resetParticles = () => {
       stopPhysics();
       built = false;
@@ -848,6 +962,7 @@ export function V3ContactSignature({ onBackToTop }: V3ContactSignatureProps) {
     const onLeave = () => {
       pointerInside = false;
       ptrX = ptrY = -1e4;
+      sigAudio.reset();
     };
 
     nameEl.addEventListener("pointerenter", onEnter);
@@ -865,14 +980,19 @@ export function V3ContactSignature({ onBackToTop }: V3ContactSignatureProps) {
     });
 
     const fontsReady = document.fonts?.ready.then(() => {
+      if (disposed) return;
       sampleGlyphs();
       renderForm(getFormProgress(), true);
     });
     void fontsReady;
 
     return () => {
+      disposed = true;
+      sigAudio.reset();
       stopPhysics();
       formSt?.kill();
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+      nameEl.removeEventListener("click", onClick);
       nameEl.removeEventListener("pointerenter", onEnter);
       nameEl.removeEventListener("pointermove", onMove);
       nameEl.removeEventListener("pointerleave", onLeave);

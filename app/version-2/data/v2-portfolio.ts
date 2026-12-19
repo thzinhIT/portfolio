@@ -347,7 +347,7 @@ export const CASE_STUDIES: CaseStudy[] = [
     industry: "Medical EdTech",
     architecture: "React SPA + Video/Voice + Analytics Charts",
     stack: ["React", "TypeScript", "Charts", "Real-time Audio/Video"],
-    liveUrl: "https://y360.vn/hoc/login",
+    liveUrl: "https://y360.vn/",
     latencyNote: "Interactive course progress tracking · Real-time doctor consults",
     diagramNodes: [
       { label: "Pharmacist App", sublabel: "React + TypeScript" },

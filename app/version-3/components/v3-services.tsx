@@ -39,48 +39,56 @@ interface TrailCardSpec {
 }
 
 const SERVICE_TRAILS: Array<{ tall?: boolean; cards: TrailCardSpec[] }> = [
-  // 01 · Frontend Architecture
+  // 01 · YouMed (5 cards: 1 official logo + 4 real YouMed screens)
   {
     cards: [
       {
-        badge: "FIG. 01 · NEXT.JS",
-        title: "YouMed Portal",
+        badge: "FIG. 01 · BRAND MARK",
+        title: "YouMed",
         metric: "< 1.1s FCP",
         tint: "#B4A1FB",
         img: "/logo-ym.svg",
         imgMode: "contain",
       },
       {
-        badge: "SSR / ISR",
-        title: "Design System",
-        metric: "100% TS",
-        tint: "#8CE9FF",
-        img: "/experience-laptop.png",
+        badge: "NEXT.JS · TRIAGE",
+        title: "Home & Search",
+        metric: "98 LIGHTHOUSE",
+        tint: "#B4A1FB",
+        img: "/work/youmed-1.png",
         imgMode: "cover",
       },
       {
-        badge: "CORE VITALS",
-        title: "React 19 UI",
-        metric: "98 LIGHTHOUSE",
-        tint: "#C6B7FF",
-        img: "/logo.webp",
-        imgMode: "contain",
+        badge: "HOSPITAL QUEUE",
+        title: "Booking Flow",
+        metric: "OFFICIAL SLOTS",
+        tint: "#8CE9FF",
+        img: "/work/youmed-2.png",
+        imgMode: "cover",
       },
       {
-        badge: "PORTFOLIO",
-        title: "Web Craft",
-        metric: "60 FPS",
+        badge: "TELEMEDICINE",
+        title: "Video Consult",
+        metric: "LIVE 2-WAY",
+        tint: "#C6B7FF",
+        img: "/work/youmed-4.png",
+        imgMode: "cover",
+      },
+      {
+        badge: "HEALTH STORE",
+        title: "Pharmacy Hub",
+        metric: "100% TS",
         tint: "#D8B4FE",
-        img: "/avatar.png",
+        img: "/work/youmed-5.png",
         imgMode: "cover",
       },
     ],
   },
-  // 02 · Healthcare & Enterprise UI
+  // 02 · Doctor Workspace (5 cards: 1 official logo + 4 real clinical console screens)
   {
     cards: [
       {
-        badge: "CLINICAL SAAS",
+        badge: "FIG. 02 · BRAND MARK",
         title: "Doctor Workspace",
         metric: "0ms SWITCH",
         tint: "#8CE9FF",
@@ -88,103 +96,127 @@ const SERVICE_TRAILS: Array<{ tall?: boolean; cards: TrailCardSpec[] }> = [
         imgMode: "contain",
       },
       {
-        badge: "GOVTECH · MOH",
-        title: "KCB Portal",
-        metric: "63+ PROVINCES",
-        tint: "#A5F3FC",
-        img: "/logo-kcb-1.png",
-        imgMode: "contain",
-      },
-      {
-        badge: "ANGULAR · RXJS",
-        title: "EMR Console",
-        metric: "MULTI-ROLE",
-        tint: "#B4A1FB",
-        img: "/experience-laptop.png",
+        badge: "CLINICAL SAAS",
+        title: "Overview Charts",
+        metric: "LIVE ANALYTICS",
+        tint: "#8CE9FF",
+        img: "/work/dw-show-1.png",
         imgMode: "cover",
       },
       {
-        badge: "HEALTHCARE",
-        title: "Booking Flow",
-        metric: "YOUMED",
+        badge: "EMR RECORDS",
+        title: "Patient Records",
+        metric: "MULTI-ROLE",
+        tint: "#B4A1FB",
+        img: "/work/dw-show-2.png",
+        imgMode: "cover",
+      },
+      {
+        badge: "SCHEDULING",
+        title: "Clinic Calendar",
+        metric: "REAL-TIME",
+        tint: "#A5F3FC",
+        img: "/work/dw-show-3.png",
+        imgMode: "cover",
+      },
+      {
+        badge: "DIAGNOSTICS",
+        title: "EMR & Lab PDF",
+        metric: "ZERO RELOAD",
         tint: "#C6B7FF",
-        img: "/logo-ym.svg",
-        imgMode: "contain",
+        img: "/work/dw-show-4.png",
+        imgMode: "cover",
       },
     ],
   },
-  // 03 · Real-Time & AI Experiences (tall 9:16 cards like mobile/live feeds)
+  // 03 · Y360 (5 cards: 1 official logo + 4 real Y360 mobile & web screens, tall 9:16)
   {
     tall: true,
     cards: [
       {
-        badge: "TELEHEALTH",
-        title: "Y360 Live",
+        badge: "FIG. 03 · BRAND MARK",
+        title: "Y360 Platform",
         metric: "2-WAY RTC",
         tint: "#C6B7FF",
-        img: "/logo-Y360.png",
+        img: "/work/y360/y360-logo.png",
         imgMode: "contain",
       },
       {
-        badge: "SOCKET.IO",
-        title: "Live Queues",
-        metric: "REAL-TIME",
-        tint: "#8CE9FF",
-        img: "/logo-DW.svg",
-        imgMode: "contain",
-      },
-      {
-        badge: "GEMINI VISION",
-        title: "Visual Search",
-        metric: "AI MATCH",
-        tint: "#D8B4FE",
-        img: "/experience-laptop.png",
+        badge: "MOBILE LMS",
+        title: "Pharmacist App",
+        metric: "Y360.VN",
+        tint: "#C6B7FF",
+        img: "/work/y360/y360-gal-13.png",
         imgMode: "cover",
       },
       {
-        badge: "MULTIMODAL",
-        title: "AI Assistant",
-        metric: "STREAMING",
+        badge: "CME COURSES",
+        title: "Accredited LMS",
+        metric: "INTERACTIVE",
+        tint: "#8CE9FF",
+        img: "/work/y360/y360-gal-14.png",
+        imgMode: "cover",
+      },
+      {
+        badge: "TELEHEALTH",
+        title: "Doctor Consult",
+        metric: "VIDEO / VOICE",
+        tint: "#D8B4FE",
+        img: "/work/y360/y360-gal-15.png",
+        imgMode: "cover",
+      },
+      {
+        badge: "WEB PORTAL",
+        title: "Y360 Web LMS",
+        metric: "REACT + TS",
         tint: "#B4A1FB",
-        img: "/logo-ym.svg",
-        imgMode: "contain",
+        img: "/work/y360/y360-web-1.png",
+        imgMode: "cover",
       },
     ],
   },
-  // 04 · Interactive Web & Motion
+  // 04 · KCB Portal (5 cards: 1 official MOH logo + 4 real thongtinkcb.gov.vn screens)
   {
     cards: [
       {
-        badge: "GSAP + LENIS",
-        title: "Scroll Cinema",
-        metric: "60 FPS",
-        tint: "#B4A1FB",
-        img: "/avatar.png",
+        badge: "FIG. 04 · MOH EMBLEM",
+        title: "KCB Portal",
+        metric: "63+ PROVINCES",
+        tint: "#A5F3FC",
+        img: "/work/kcb/moh-logo.svg",
+        imgMode: "contain",
+      },
+      {
+        badge: "GOVTECH · MOH",
+        title: "Facility Search",
+        metric: "RXJS STREAMS",
+        tint: "#A5F3FC",
+        img: "/work/kcb/kcb-screen-1.png",
         imgMode: "cover",
       },
       {
-        badge: "THREE.JS",
-        title: "WebGL Stage",
-        metric: "SHADERS",
+        badge: "DIRECTORY & MAP",
+        title: "Nearby Clinics",
+        metric: "PRIMENG UI",
         tint: "#8CE9FF",
-        img: "/experience-laptop.png",
+        img: "/work/kcb/kcb-screen-2.png",
         imgMode: "cover",
       },
       {
-        badge: "MICRO-FX",
-        title: "Tactile UI",
-        metric: "FIGMA HUD",
-        tint: "#D8B4FE",
-        img: "/logo-dark.webp",
-        imgMode: "contain",
+        badge: "PUBLIC HEALTH",
+        title: "MOH Newsroom",
+        metric: "VERIFIED DATA",
+        tint: "#B4A1FB",
+        img: "/work/kcb/kcb-screen-3.png",
+        imgMode: "cover",
       },
       {
-        badge: "INTERACTIVE",
-        title: "AI Commerce",
-        metric: "GEMINI",
+        badge: "AUTH PORTAL",
+        title: "Facility Login",
+        metric: "ANGULAR",
         tint: "#C6B7FF",
-        img: "/logo-Y360.png",
-        imgMode: "contain",
+        img: "/work/kcb/kcb-screen-4.png",
+        imgMode: "cover",
       },
     ],
   },
@@ -255,26 +287,27 @@ function buildTrailCardDom(spec: TrailCardSpec, tall?: boolean) {
   el.appendChild(grid);
 
   if (spec.img) {
+    const isLogo = spec.imgMode === "contain";
     const imgWrap = document.createElement("div");
-    imgWrap.style.cssText =
-      spec.imgMode === "cover"
-        ? "position:absolute;inset:0;opacity:0.46;"
-        : "position:absolute;inset:24% 16% 32% 16%;display:flex;align-items:center;justify-content:center;";
+    imgWrap.style.cssText = isLogo
+      ? "position:absolute;left:12%;right:12%;top:22%;bottom:30%;display:flex;align-items:center;justify-content:center;padding:14px 16px;border-radius:10px;background:rgba(246,244,241,0.96);box-shadow:0 14px 32px rgba(0,0,0,0.45);"
+      : "position:absolute;inset:0;opacity:0.92;";
     const img = document.createElement("img");
     img.src = spec.img;
     img.alt = "";
     img.decoding = "async";
-    img.style.cssText =
-      spec.imgMode === "cover"
-        ? "width:100%;height:100%;object-fit:cover;display:block;"
-        : "max-width:100%;max-height:100%;object-fit:contain;display:block;filter:drop-shadow(0 8px 20px rgba(0,0,0,0.45));";
+    img.style.cssText = isLogo
+      ? "max-width:100%;max-height:100%;object-fit:contain;display:block;"
+      : "width:100%;height:100%;object-fit:cover;object-position:50% 0%;display:block;";
     imgWrap.appendChild(img);
     el.appendChild(imgWrap);
   }
 
   const overlay = document.createElement("div");
   overlay.style.cssText =
-    "position:absolute;inset:0;display:flex;flex-direction:column;justify-content:space-between;padding:12px;background:linear-gradient(180deg,rgba(4,3,6,0.45) 0%,transparent 42%,rgba(4,3,6,0.88) 100%);";
+    spec.imgMode === "contain"
+      ? "position:absolute;inset:0;display:flex;flex-direction:column;justify-content:space-between;padding:12px;background:linear-gradient(180deg,rgba(4,3,6,0.38) 0%,transparent 30%,transparent 65%,rgba(4,3,6,0.88) 100%);"
+      : "position:absolute;inset:0;display:flex;flex-direction:column;justify-content:space-between;padding:12px;background:linear-gradient(180deg,rgba(4,3,6,0.68) 0%,rgba(4,3,6,0.06) 26%,rgba(4,3,6,0.08) 58%,rgba(4,3,6,0.92) 100%);";
 
   const top = document.createElement("span");
   top.className = "v3-mono";
@@ -422,6 +455,7 @@ export function V3Services({ onHoverSound, onOpenCase }: V3ServicesProps) {
     document.body.appendChild(trailLayer);
 
     let dropCount = 0;
+    const rowDropCounts = SERVICE_TRAILS.map(() => 0);
     let lastDropX = -999;
     let lastDropY = -999;
     let ptrX = -1;
@@ -430,8 +464,12 @@ export function V3Services({ onHoverSound, onOpenCase }: V3ServicesProps) {
     let rafId = 0;
 
     const spawnTrail = (rowIdx: number, dx: number) => {
-      const group = SERVICE_TRAILS[rowIdx] || SERVICE_TRAILS[0];
-      const spec = group.cards[dropCount % group.cards.length];
+      const safeRowIdx =
+        rowIdx >= 0 && rowIdx < SERVICE_TRAILS.length ? rowIdx : 0;
+      const group = SERVICE_TRAILS[safeRowIdx];
+      const cardIdx = rowDropCounts[safeRowIdx] % group.cards.length;
+      rowDropCounts[safeRowIdx] += 1;
+      const spec = group.cards[cardIdx];
       soundEngine.playDrop(dropCount);
       dropCount += 1;
 

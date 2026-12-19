@@ -116,8 +116,8 @@ export const V3_SERVICES: V3ServiceItem[] = [
     tags: ["GSAP", "Lenis", "Three.js", "WebGL Shaders"],
     metric: "60 FPS MOTION",
     accentLabel: "CREATIVE ENGINEERING",
-    caseSlug: "ecommerce-ai",
-    cursorLabel: "See AI Vision",
+    caseSlug: "kcb-portal",
+    cursorLabel: "See KCB Portal",
   },
 ];
 
